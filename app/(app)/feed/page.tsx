@@ -96,6 +96,7 @@ export default function FeedPage() {
 
   const [topDocs, setTopDocs] = useState<any[]>([]);
   const [suggestedUsers, setSuggestedUsers] = useState<any[]>([]);
+  const [trendingTags, setTrendingTags] = useState<{tag: string, count: number}[]>([]);
 
   useEffect(() => {
     async function loadSidebarData() {
@@ -113,6 +114,25 @@ export default function FeedPage() {
         // exclude self
         const users = usersSnap.docs.map(u => ({ id: u.id, ...u.data() })).filter(u => u.id !== user?.uid).slice(0, 3);
         setSuggestedUsers(users);
+
+        // Fetch trending tags (from recent posts)
+        const recentPostsQuery = query(collection(db, "feed"), orderBy("createdAt", "desc"), limit(50));
+        const recentPostsSnap = await getDocs(recentPostsQuery);
+        const tagCounts: Record<string, number> = {};
+        recentPostsSnap.forEach(doc => {
+          const tags = doc.data().tags || [];
+          tags.forEach((t: string) => {
+            tagCounts[t] = (tagCounts[t] || 0) + 1;
+          });
+        });
+        const sortedTags = Object.entries(tagCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([tag, count]) => ({ tag, count }));
+        setTrendingTags(sortedTags.length > 0 ? sortedTags : [
+          { tag: "ESUT2025", count: 12 }, { tag: "Exams", count: 8 }, { tag: "CampusLife", count: 5 }
+        ]);
+
       } catch (err) {
         console.error("Failed to load sidebar data", err);
       }
@@ -247,19 +267,13 @@ export default function FeedPage() {
               <span className="flex items-center gap-2"><TrendingUp className="w-4 h-4" /> Trending</span>
               <Link href="/explore" className="text-brand text-xs font-medium hover:text-brand-light transition-colors">See all</Link>
             </div>
-            {[
-              { rank: 1, tag: "#CSC201", count: "2.4k posts" },
-              { rank: 2, tag: "#PastQuestions", count: "1.8k posts" },
-              { rank: 3, tag: "#ExamPrep", count: "1.2k posts" },
-              { rank: 4, tag: "#ProjectTopics", count: "890 posts" },
-              { rank: 5, tag: "#ESUT2025", count: "720 posts" },
-            ].map(t => (
-              <div key={t.rank} className="flex items-center justify-between py-2 border-b border-white/[0.04] last:border-b-0 last:pb-0 cursor-pointer hover:pl-1 transition-all">
+            {trendingTags.map((t, i) => (
+              <div key={t.tag} className="flex items-center justify-between py-2 border-b border-white/[0.04] last:border-b-0 last:pb-0 cursor-pointer hover:pl-1 transition-all">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-text-disabled w-4">{t.rank}</span>
-                  <span className="text-[13px] font-semibold text-text-secondary">{t.tag}</span>
+                  <span className="text-[10px] font-bold text-text-disabled w-4">{i + 1}</span>
+                  <span className="text-[13px] font-semibold text-text-secondary">#{t.tag}</span>
                 </div>
-                <span className="text-[11px] text-text-disabled">{t.count}</span>
+                <span className="text-[11px] text-text-disabled">{t.count} posts</span>
               </div>
             ))}
           </div>

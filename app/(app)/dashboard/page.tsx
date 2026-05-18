@@ -34,7 +34,7 @@ function useCountUp(target: number, duration = 1200) {
 }
 
 type DashTab = "overview" | "uploads" | "bookmarks" | "settings";
-type SettingsTab = "profile" | "account" | "notifications";
+type SettingsTab = "profile" | "account" | "notifications" | "socials";
 
 function timeAgo(date: Date) {
   const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
@@ -333,6 +333,7 @@ export default function DashboardPage() {
             {([
               { id: "profile" as SettingsTab, label: "Profile", icon: User },
               { id: "account" as SettingsTab, label: "Account", icon: Lock },
+              { id: "socials" as SettingsTab, label: "Social Links", icon: Link2 },
               { id: "notifications" as SettingsTab, label: "Notifications", icon: BellIcon },
             ]).map(t => (
               <button
@@ -735,6 +736,64 @@ export default function DashboardPage() {
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Social Links Settings */}
+            {settingsTab === "socials" && (
+              <div className="space-y-5">
+                <div className="bg-[rgba(18,18,32,0.7)] border border-white/[0.07] rounded-2xl overflow-hidden">
+                  <div className="px-[22px] py-[18px] border-b border-white/[0.06] flex items-center justify-between">
+                    <span className="text-[15px] font-bold text-text-primary">Social Profiles</span>
+                    <span className="text-xs text-text-muted bg-white/[0.04] px-2.5 py-1 rounded-full border border-white/[0.05]">Shown on your profile</span>
+                  </div>
+                  <form onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!user) return;
+                    try {
+                      const fd = new FormData(e.currentTarget);
+                      const socials = {
+                        whatsapp: fd.get("whatsapp") as string || "",
+                        twitter: fd.get("twitter") as string || "",
+                        facebook: fd.get("facebook") as string || "",
+                        telegram: fd.get("telegram") as string || "",
+                        instagram: fd.get("instagram") as string || "",
+                      };
+                      await updateDoc(doc(db, "users", user.uid), { socials });
+                      toast.success("Social links updated");
+                      refreshUser();
+                    } catch (err: any) {
+                      toast.error("Failed to save: " + err.message);
+                    }
+                  }} className="p-[22px] space-y-4">
+                    
+                    {/* Input Group Template */}
+                    {[
+                      { id: "whatsapp", label: "WhatsApp Number", icon: "💬", placeholder: "e.g. +234800000000" },
+                      { id: "twitter", label: "X (Twitter) Username", icon: "🐦", placeholder: "e.g. esutsphere" },
+                      { id: "facebook", label: "Facebook Profile Link", icon: "📘", placeholder: "e.g. https://facebook.com/yourname" },
+                      { id: "telegram", label: "Telegram Username", icon: "✈️", placeholder: "e.g. yourname" },
+                      { id: "instagram", label: "Instagram Username", icon: "📸", placeholder: "e.g. yourname" },
+                    ].map(platform => (
+                      <div key={platform.id}>
+                        <label className="text-[13px] font-medium text-text-secondary block mb-2">{platform.icon} {platform.label}</label>
+                        <input 
+                          name={platform.id} 
+                          type="text" 
+                          defaultValue={user?.socials?.[platform.id as keyof typeof user.socials] || ""} 
+                          placeholder={platform.placeholder}
+                          className="w-full h-11 bg-white/[0.03] border border-white/[0.08] rounded-xl px-4 text-[14px] text-text-primary focus:border-brand/50 focus:bg-white/[0.05] transition-all outline-none" 
+                        />
+                      </div>
+                    ))}
+
+                    <div className="pt-4 border-t border-white/[0.06] mt-6 flex justify-end">
+                      <button type="submit" className="h-10 px-6 bg-brand text-white text-[13.5px] font-bold rounded-xl hover:bg-brand-light transition-all shadow-[0_4px_12px_rgba(124,58,237,0.3)]">
+                        Save Links
+                      </button>
+                    </div>
+                  </form>
+                </div>
               </div>
             )}
 

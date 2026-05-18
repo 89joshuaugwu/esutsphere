@@ -9,6 +9,13 @@ export interface User {
   profilePicture: string;
   coverPhoto?: string;
   bio?: string;
+  socials?: {
+    whatsapp?: string;
+    twitter?: string;
+    facebook?: string;
+    telegram?: string;
+    instagram?: string;
+  };
 
   // Academic
   matricNumber: string;
