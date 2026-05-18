@@ -38,6 +38,12 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      // Prevent premature redirects during custom 2FA or Auth flows
+      if (typeof window !== "undefined" && sessionStorage.getItem("auth_in_progress") === "true") {
+        setLoading(false);
+        return;
+      }
+
       // ── No user ──────────────────────────────────────────
       if (!user) {
         // Public routes are accessible without auth

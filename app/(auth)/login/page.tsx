@@ -64,6 +64,7 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
+    sessionStorage.setItem("auth_in_progress", "true");
     try {
       const result = await signInWithPopup(auth, googleProvider);
       // Check 2FA for Google
@@ -78,11 +79,13 @@ export default function LoginPage() {
           setPendingGoogleUid(uid);
           setPendingCredentials(null);
           setShow2faModal(true);
-          return;
+          return; // Keep auth_in_progress active for OTP flow
         }
       }
+      sessionStorage.removeItem("auth_in_progress");
       await handlePostAuth(result.user.uid);
     } catch (error: any) {
+      sessionStorage.removeItem("auth_in_progress");
       if (error.code !== "auth/popup-closed-by-user") {
         toast.error(error.message || "Failed to sign in with Google");
       }
@@ -95,6 +98,7 @@ export default function LoginPage() {
     e.preventDefault();
     if (!email || !password) return;
     setIsLoading(true);
+    sessionStorage.setItem("auth_in_progress", "true");
     try {
       const result = await signInWithEmailAndPassword(auth, email, password);
       // Check 2FA
@@ -107,11 +111,13 @@ export default function LoginPage() {
           setPendingCredentials({ email, password });
           setPendingGoogleUid(null);
           setShow2faModal(true);
-          return;
+          return; // Keep auth_in_progress active for OTP flow
         }
       }
+      sessionStorage.removeItem("auth_in_progress");
       await handlePostAuth(result.user.uid);
     } catch (error: any) {
+      sessionStorage.removeItem("auth_in_progress");
       const code = error.code;
       if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") {
         toast.error("Invalid email or password.");
@@ -130,12 +136,15 @@ export default function LoginPage() {
     try {
       if (pendingCredentials) {
         const result = await signInWithEmailAndPassword(auth, pendingCredentials.email, pendingCredentials.password);
+        sessionStorage.removeItem("auth_in_progress");
         await handlePostAuth(result.user.uid);
       } else if (pendingGoogleUid) {
         const result = await signInWithPopup(auth, googleProvider);
+        sessionStorage.removeItem("auth_in_progress");
         await handlePostAuth(result.user.uid);
       }
     } catch {
+      sessionStorage.removeItem("auth_in_progress");
       toast.error("Sign-in failed after verification. Please try again.");
     }
   };
@@ -191,7 +200,10 @@ export default function LoginPage() {
       {/* 2FA OTP Modal */}
       <OtpModal
         isOpen={show2faModal}
-        onClose={() => setShow2faModal(false)}
+        onClose={() => {
+          setShow2faModal(false);
+          sessionStorage.removeItem("auth_in_progress");
+        }}
         onVerified={handle2faVerified}
         email={pending2faEmail}
         purpose="two_factor"
