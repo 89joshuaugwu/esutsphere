@@ -45,6 +45,9 @@ export default function AppLayout({
       <div className="flex flex-1 overflow-x-hidden pt-[var(--nav-height)]">
         <Sidebar />
         <main className="flex-1 md:ml-[var(--sidebar-width)] pb-[calc(var(--nav-height)+env(safe-area-inset-bottom))] md:pb-0 relative min-h-[calc(100vh-var(--nav-height))] overflow-x-hidden min-w-0">
+          
+          <FCMPermissionBanner />
+
           {/* Pending user FOMO banner */}
           {isPending && (
             <div className="mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-3 rounded-xl bg-[rgba(245,158,11,0.08)] border border-[rgba(245,158,11,0.2)] flex items-center gap-3">
@@ -61,6 +64,38 @@ export default function AppLayout({
         </main>
       </div>
       <BottomTabBar />
+    </div>
+  );
+}
+
+function FCMPermissionBanner() {
+  const { permission, requestPermissionAndGetToken } = require("@/hooks/useFCM").useFCM();
+  const [dismissed, setDismissed] = require("react").useState(false);
+
+  if (permission === 'granted' || permission === 'denied' || dismissed) {
+    return null;
+  }
+
+  return (
+    <div className="mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-3 rounded-xl bg-brand/10 border border-brand/20 flex items-start gap-3">
+      <div className="flex-1 min-w-0">
+        <p className="text-[13px] font-semibold text-brand-light">Enable Push Notifications</p>
+        <p className="text-[11px] text-text-muted mt-0.5">Stay updated when people comment on your posts or upload new documents.</p>
+      </div>
+      <div className="flex gap-2">
+        <button 
+          onClick={() => setDismissed(true)}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-text-muted hover:bg-white/5 transition-colors"
+        >
+          Later
+        </button>
+        <button 
+          onClick={() => requestPermissionAndGetToken()}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand text-white hover:bg-brand-light transition-colors"
+        >
+          Enable
+        </button>
+      </div>
     </div>
   );
 }

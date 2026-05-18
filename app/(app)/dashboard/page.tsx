@@ -802,6 +802,9 @@ export default function DashboardPage() {
               <div className="bg-[rgba(18,18,32,0.7)] border border-white/[0.07] rounded-2xl overflow-hidden">
                 <div className="px-[22px] py-[18px] border-b border-white/[0.06] text-[15px] font-bold text-text-primary">Notification Preferences</div>
                 <div className="p-[22px]">
+                  {/* Push Notifications Toggle */}
+                  <PushNotificationSetting />
+                  
                   {[
                     { id: "newFollowers", label: "New followers", desc: "When someone follows your profile", default: true },
                     { id: "reactions", label: "Reactions on uploads", desc: "When someone reacts to your documents", default: true },
