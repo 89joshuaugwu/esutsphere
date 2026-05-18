@@ -60,7 +60,9 @@ export interface Document {
   id: string;
   title: string;
   description: string;
-  fileUrl: string;
+  fileUrl: string; // Used for single files
+  fileUrls?: string[]; // Used for multi-image uploads
+  isMultiImage?: boolean;
   fileType: FileType;
   fileSizeKb: number;
   thumbnailUrl?: string;

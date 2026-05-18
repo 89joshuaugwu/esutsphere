@@ -169,7 +169,18 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
               </Document>
             ) : (
               <div className="flex flex-col items-center justify-center p-4 md:p-8 text-center w-full">
-                {document.fileUrl.match(/\.(jpeg|jpg|gif|png)$/i) || document.fileUrl.includes('image') ? (
+                {document.isMultiImage && document.fileUrls?.length ? (
+                  <div className="flex flex-col gap-4 items-center w-full">
+                    {document.fileUrls.map((url, i) => (
+                      <div key={i} className="relative group w-full max-w-4xl">
+                        <img src={url} alt={`${document.title} - Page ${i + 1}`} className="w-full rounded-lg shadow-lg" />
+                        <a href={url} download={`${document.title.replace(/\s+/g, '_')}_Page_${i+1}`} className="absolute top-4 right-4 bg-black/60 hover:bg-black text-white p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" title="Download Image">
+                          <Download className="w-4 h-4" />
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                ) : document.fileUrl.match(/\.(jpeg|jpg|gif|png)$/i) || document.fileUrl.includes('image') ? (
                   <img src={document.fileUrl} alt={document.title} className="max-w-full rounded-lg shadow-lg" />
                 ) : document.fileUrl.match(/\.(docx?|pptx?)$/i) ? (
                   <div className="w-full aspect-[4/3] max-w-4xl bg-white rounded-lg overflow-hidden shadow-lg">

@@ -3,12 +3,13 @@ import { useState } from "react";
 import { X, UploadCloud, CheckCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { CONTENT_TYPES } from "@/constants/departments";
 
 type Step = 1 | 2 | 3;
 
 export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [step, setStep] = useState<Step>(1);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -22,25 +23,37 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
 
   if (!isOpen) return null;
 
-  const handleNext = () => setStep(2);
+  const handleNext = () => {
+    if (files.length === 0) return;
+    // Validate: if multiple files, ensure they are all images
+    if (files.length > 1 && !files.every(f => f.type.includes("image"))) {
+      toast.error("Multi-file upload is only supported for images.");
+      return;
+    }
+    setStep(2);
+  };
 
   const handleUpload = async () => {
-    if (!file || !user) return;
+    if (files.length === 0 || !user) return;
     setIsUploading(true);
-    setProgress(30);
+    setProgress(10);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      
-      setProgress(60);
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
+      // Upload all files in parallel
+      const uploadPromises = files.map(async (file, index) => {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Upload failed");
+        setProgress(10 + Math.round(((index + 1) / files.length) * 50)); // progress up to 60%
+        return data.url as string;
       });
-      
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+
+      const uploadedUrls = await Promise.all(uploadPromises);
       
       const { collection, addDoc, Timestamp } = await import("firebase/firestore");
       const { db } = await import("@/lib/firebase");
@@ -48,9 +61,11 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
       await addDoc(collection(db, "documents"), {
         title,
         description,
-        fileUrl: data.url,
-        fileType: file.type.includes("pdf") ? "pdf" : file.type.includes("image") ? "image" : file.type.includes("word") ? "docx" : file.type.includes("presentation") ? "pptx" : "audio",
-        fileSizeKb: Math.round(file.size / 1024),
+        fileUrl: uploadedUrls[0],
+        fileUrls: uploadedUrls.length > 1 ? uploadedUrls : [],
+        isMultiImage: uploadedUrls.length > 1,
+        fileType: files[0].type.includes("pdf") ? "pdf" : files[0].type.includes("image") ? "image" : files[0].type.includes("word") ? "docx" : files[0].type.includes("presentation") ? "pptx" : "audio",
+        fileSizeKb: Math.round(files.reduce((acc, f) => acc + f.size, 0) / 1024),
         contentType,
         courseCode: courseCode.toUpperCase(),
         department: user.department || "General",
@@ -112,18 +127,29 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
               <input 
                 id="doc-upload" type="file" className="hidden"
                 accept=".pdf,.docx,.pptx,.jpg,.png"
-                onChange={e => setFile(e.target.files?.[0] || null)}
+                multiple
+                onChange={e => {
+                  if (e.target.files) {
+                    setFiles(Array.from(e.target.files));
+                  }
+                }}
               />
               <UploadCloud className="w-12 h-12 text-brand/60 group-hover:text-brand mx-auto mb-4 transition-colors" />
-              {file ? (
-                <p className="text-brand-light font-medium">{file.name}</p>
+              {files.length > 0 ? (
+                <div className="space-y-1">
+                  <p className="text-brand-light font-medium">{files.length} file{files.length > 1 ? 's' : ''} selected</p>
+                  <p className="text-xs text-brand-light/70">{files[0].name} {files.length > 1 ? `and ${files.length - 1} more` : ''}</p>
+                </div>
               ) : (
-                <p className="text-text-muted group-hover:text-text-primary transition-colors">Click to select PDF, DOCX, PPTX or Image</p>
+                <div className="space-y-1">
+                  <p className="text-text-primary font-medium group-hover:text-brand-light transition-colors">Click to select files</p>
+                  <p className="text-xs text-text-muted">PDF, DOCX, PPTX (Single file) or Images (Multiple files)</p>
+                </div>
               )}
             </div>
             
             <button 
-              onClick={handleNext} disabled={!file}
+              onClick={handleNext} disabled={files.length === 0}
               className="w-full h-11 bg-brand text-white font-semibold rounded-lg hover:bg-brand-light disabled:opacity-50 disabled:hover:bg-brand transition-all"
             >
               Continue to Details
@@ -140,10 +166,10 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm text-text-secondary mb-1">Type</label>
-                <select value={contentType} onChange={e => setContentType(e.target.value)} className="w-full bg-[#1A1A2E] border border-white/10 rounded-lg h-10 px-3 text-text-primary outline-hidden">
-                  <option value="notes">Notes</option>
-                  <option value="past_questions">Past Questions</option>
-                  <option value="assignment">Assignment</option>
+                <select value={contentType} onChange={e => setContentType(e.target.value)} className="w-full bg-[#1A1A2E] border border-white/10 rounded-lg h-10 px-3 text-text-primary outline-hidden appearance-none">
+                  {CONTENT_TYPES.map(type => (
+                    <option key={type.value} value={type.value}>{type.label}</option>
+                  ))}
                 </select>
               </div>
               <div>
