@@ -119,6 +119,11 @@ export const CONTENT_TYPES = [
   { value: 'textbook', label: 'Textbook', emoji: '📚', color: '#F97316' },
   { value: 'project', label: 'Project', emoji: '🛠️', color: '#8B5CF6' },
   { value: 'handout', label: 'Handout', emoji: '📄', color: '#94A3B8' },
+  { value: 'personal', label: 'Personal', emoji: '👤', color: '#3B82F6' },
+  { value: 'reports', label: 'Reports', emoji: '📊', color: '#EF4444' },
+  { value: 'essay', label: 'Essay', emoji: '✍️', color: '#84CC16' },
+  { value: 'presentation', label: 'Presentation', emoji: '🖼️', color: '#6366F1' },
+  { value: 'thesis', label: 'Thesis', emoji: '🎓', color: '#D946EF' },
 ] as const;
 
 // ─── POST CATEGORIES ────────────────────────────────────────────

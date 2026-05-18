@@ -168,11 +168,19 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
                 ))}
               </Document>
             ) : (
-              <div className="flex flex-col items-center justify-center p-8 md:p-16 text-center">
+              <div className="flex flex-col items-center justify-center p-4 md:p-8 text-center w-full">
                 {document.fileUrl.match(/\.(jpeg|jpg|gif|png)$/i) || document.fileUrl.includes('image') ? (
                   <img src={document.fileUrl} alt={document.title} className="max-w-full rounded-lg shadow-lg" />
+                ) : document.fileUrl.match(/\.(docx?|pptx?)$/i) ? (
+                  <div className="w-full aspect-[4/3] max-w-4xl bg-white rounded-lg overflow-hidden shadow-lg">
+                    <iframe 
+                      src={`https://docs.google.com/gview?url=${encodeURIComponent(document.fileUrl)}&embedded=true`} 
+                      className="w-full h-full border-0"
+                      title={document.title}
+                    />
+                  </div>
                 ) : (
-                  <div className="text-text-muted space-y-4">
+                  <div className="text-text-muted space-y-4 py-16">
                     <p>This file type cannot be previewed directly in the browser.</p>
                     <a href={document.fileUrl} download className="inline-block px-6 py-2.5 bg-brand text-white font-semibold rounded-lg hover:bg-brand-light transition-colors">
                       Download File

@@ -60,11 +60,11 @@ export default function FeedPage() {
 
   const fetchPosts = async (isLoadMore = false) => {
     try {
-      const { collection, query, orderBy, limit, getDocs, startAfter, where } = await import("firebase/firestore");
-      let q = query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(10));
+      const { collection, query, orderBy, limit, getDocs, startAfter } = await import("firebase/firestore");
+      let q = query(collection(db, "feed"), orderBy("createdAt", "desc"), limit(10));
       
       if (isLoadMore && lastDoc) {
-        q = query(collection(db, "posts"), orderBy("createdAt", "desc"), startAfter(lastDoc), limit(10));
+        q = query(collection(db, "feed"), orderBy("createdAt", "desc"), startAfter(lastDoc), limit(10));
       }
 
       const snap = await getDocs(q);
@@ -94,6 +94,32 @@ export default function FeedPage() {
     fetchPosts();
   }, [activeTab]);
 
+  const [topDocs, setTopDocs] = useState<any[]>([]);
+  const [suggestedUsers, setSuggestedUsers] = useState<any[]>([]);
+
+  useEffect(() => {
+    async function loadSidebarData() {
+      try {
+        const { collection, query, orderBy, limit, getDocs } = await import("firebase/firestore");
+        
+        // Fetch top documents
+        const docsQuery = query(collection(db, "documents"), orderBy("downloadCount", "desc"), limit(3));
+        const docsSnap = await getDocs(docsQuery);
+        setTopDocs(docsSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+
+        // Fetch suggested users
+        const usersQuery = query(collection(db, "users"), limit(5));
+        const usersSnap = await getDocs(usersQuery);
+        // exclude self
+        const users = usersSnap.docs.map(u => ({ id: u.id, ...u.data() })).filter(u => u.id !== user?.uid).slice(0, 3);
+        setSuggestedUsers(users);
+      } catch (err) {
+        console.error("Failed to load sidebar data", err);
+      }
+    }
+    if (user) loadSidebarData();
+  }, [user]);
+
   useEffect(() => {
     const observer = new IntersectionObserver(
       entries => {
@@ -112,7 +138,7 @@ export default function FeedPage() {
     if (!user) return;
     try {
       const { collection, addDoc, Timestamp } = await import("firebase/firestore");
-      const newDocRef = await addDoc(collection(db, "posts"), {
+      const newDocRef = await addDoc(collection(db, "feed"), {
         authorId: user.uid,
         authorName: user.displayName,
         authorUsername: user.username,
@@ -243,18 +269,14 @@ export default function FeedPage() {
             <div className="flex items-center justify-between text-[13px] font-bold text-text-primary mb-3.5">
               <span className="flex items-center gap-2"><UserPlus className="w-4 h-4" /> Suggested</span>
             </div>
-            {[
-              { name: "Dr. Okafor", username: "dr_okafor", dept: "Computer Science", isLecturer: true },
-              { name: "Chioma Eze", username: "chioma_eze", dept: "Electrical Eng." },
-              { name: "Tunde Lagos", username: "tunde_l", dept: "Civil Engineering" },
-            ].map(u => (
-              <div key={u.username} className="flex items-center gap-2.5 py-2 border-b border-white/[0.04] last:border-b-0 last:pb-0">
-                <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} alt={u.name} className="w-9 h-9 rounded-full object-cover shrink-0" />
+            {suggestedUsers.map(u => (
+              <div key={u.id} className="flex items-center gap-2.5 py-2 border-b border-white/[0.04] last:border-b-0 last:pb-0">
+                <img src={u.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} alt={u.displayName} className="w-9 h-9 rounded-full object-cover shrink-0" />
                 <div className="flex-1 min-w-0">
                   <Link href={`/profile/${u.username}`} className="text-[13px] font-semibold text-text-primary hover:text-brand-light transition-colors truncate block">
-                    {u.name}
+                    {u.displayName}
                   </Link>
-                  <span className="text-[11px] text-text-disabled truncate block">{u.dept}</span>
+                  <span className="text-[11px] text-text-disabled truncate block">{u.department || "General"}</span>
                 </div>
                 <button className="h-7 px-3 rounded-full bg-brand/[0.12] border border-brand/30 text-brand-light text-xs font-semibold hover:bg-brand/[0.22] transition-all shrink-0">
                   Follow
@@ -269,18 +291,14 @@ export default function FeedPage() {
               <span className="flex items-center gap-2"><BookOpen className="w-4 h-4" /> Top Documents</span>
               <Link href="/library" className="text-brand text-xs font-medium hover:text-brand-light transition-colors">Browse</Link>
             </div>
-            {[
-              { title: "CSC 201 Past Questions 2024", downloads: "1.2k", type: "past_questions" },
-              { title: "MTH 101 Lecture Notes", downloads: "890", type: "notes" },
-              { title: "PHY 201 Lab Manual", downloads: "650", type: "handout" },
-            ].map((d, i) => (
-              <div key={i} className="flex items-center gap-2.5 py-2 border-b border-white/[0.04] last:border-b-0 last:pb-0 cursor-pointer hover:bg-white/[0.02] rounded transition-all">
+            {topDocs.map((d) => (
+              <Link href={`/library/${d.id}`} key={d.id} className="flex items-center gap-2.5 py-2 border-b border-white/[0.04] last:border-b-0 last:pb-0 cursor-pointer hover:bg-white/[0.02] rounded transition-all">
                 <span className="text-lg">📄</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-[13px] font-semibold text-text-primary truncate">{d.title}</p>
-                  <p className="text-[11px] text-text-disabled">{d.downloads} downloads</p>
+                  <p className="text-[11px] text-text-disabled">{d.downloadCount || 0} downloads</p>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
