@@ -16,6 +16,7 @@ export interface User {
     telegram?: string;
     instagram?: string;
   };
+  fcmTokens?: string[];
 
   // Academic
   matricNumber: string;

@@ -1,11 +1,10 @@
 "use client";
 import { useState, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  X, Image as ImageIcon, Hash, Send, Loader2, Smile,
-  FileText, LinkIcon,
-} from "lucide-react";
+import { X, Image as ImageIcon, Hash, Send, Loader2, Smile, FileText, LinkIcon, AtSign } from "lucide-react";
 import toast from "react-hot-toast";
+import { collection, query, where, getDocs, limit } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 const MAX_CHARS = 500;
 
@@ -35,6 +34,12 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
   const [uploadingImage, setUploadingImage] = useState(false);
   const [posting, setPosting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Mentions
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionResults, setMentionResults] = useState<any[]>([]);
+  const [showMentions, setShowMentions] = useState(false);
+  const [cursorPos, setCursorPos] = useState(0);
 
   const avatarUrl = user?.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || "anon"}`;
   const charCount = content.length;
@@ -90,11 +95,50 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
     }
   };
 
-  const autoResize = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setContent(e.target.value);
+  const autoResize = async (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setContent(val);
     const el = e.target;
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 240) + "px";
+
+    // Handle mentions
+    const cursor = el.selectionStart;
+    setCursorPos(cursor);
+    const textBeforeCursor = val.slice(0, cursor);
+    const words = textBeforeCursor.split(/\s/);
+    const lastWord = words[words.length - 1];
+
+    if (lastWord.startsWith("@") && lastWord.length > 1) {
+      const qText = lastWord.slice(1).toLowerCase();
+      setMentionQuery(qText);
+      setShowMentions(true);
+      // Fetch users
+      try {
+        const usersRef = collection(db, "users");
+        // Simple prefix search trick:
+        const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
+        const snap = await getDocs(q);
+        setMentionResults(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (err) {
+        console.error(err);
+      }
+    } else {
+      setShowMentions(false);
+    }
+  };
+
+  const handleMentionSelect = (username: string) => {
+    const textBeforeCursor = content.slice(0, cursorPos);
+    const textAfterCursor = content.slice(cursorPos);
+    const words = textBeforeCursor.split(/\s/);
+    words.pop(); // Remove the typed @query
+    const newTextBefore = words.join(" ") + (words.length > 0 ? " " : "") + `@${username} `;
+    setContent(newTextBefore + textAfterCursor);
+    setShowMentions(false);
+    if (textareaRef.current) {
+      textareaRef.current.focus();
+    }
   };
 
   if (!isOpen) return null;
@@ -153,15 +197,38 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
                 className="w-full bg-transparent text-[16px] font-bold text-text-primary placeholder:text-text-disabled outline-hidden"
               />
 
-              <textarea
-                ref={textareaRef}
-                value={content}
-                onChange={autoResize}
-                placeholder="What's happening on campus? Share updates, tips, or questions..."
-                className="w-full bg-transparent text-[14px] text-text-primary placeholder:text-text-disabled resize-none outline-hidden leading-[22px] min-h-[60px]"
-                maxLength={MAX_CHARS + 50}
-                autoFocus
-              />
+              <div className="relative">
+                <textarea
+                  ref={textareaRef}
+                  value={content}
+                  onChange={autoResize}
+                  onClick={autoResize as any}
+                  onKeyUp={autoResize as any}
+                  placeholder="What's happening on campus? Share updates, tips, or questions..."
+                  className="w-full bg-transparent text-[14px] text-text-primary placeholder:text-text-disabled resize-none outline-hidden leading-[22px] min-h-[60px]"
+                  maxLength={MAX_CHARS + 50}
+                  autoFocus
+                />
+
+                {/* Mentions Dropdown */}
+                {showMentions && mentionResults.length > 0 && (
+                  <div className="absolute top-full left-0 mt-1 z-[100] w-[240px] bg-[#16162A] border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[200px] overflow-y-auto">
+                    {mentionResults.map(u => (
+                      <div 
+                        key={u.id}
+                        onClick={() => handleMentionSelect(u.username)}
+                        className="flex items-center gap-3 px-3 py-2.5 hover:bg-white/[0.04] cursor-pointer transition-colors border-b border-white/[0.04] last:border-0"
+                      >
+                        <img src={u.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-text-primary truncate">{u.displayName}</p>
+                          <p className="text-[11px] text-text-muted truncate">@{u.username}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               {/* Image Preview */}
               {imageUrl && (
