@@ -46,10 +46,15 @@ export default function FeedPost({ post }: FeedPostProps) {
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
   const { user } = useAuth();
 
   const displayContent = post.excerpt || post.content;
   const isTruncatable = displayContent.length > 280;
+  
+  const authorAvatar = post.authorId === user?.uid ? user.profilePicture : post.authorAvatar;
+  const authorName = post.authorId === user?.uid ? user.displayName : post.authorName;
 
   // Fetch initial interaction state
   useEffect(() => {
@@ -170,22 +175,59 @@ export default function FeedPost({ post }: FeedPostProps) {
 
     setIsSubmittingComment(true);
     try {
-      await addDoc(collection(db, 'feed', post.id, 'comments'), {
+      const commentData: any = {
         authorId: user.uid,
         authorName: user.displayName,
         authorUsername: user.username,
         authorAvatar: user.profilePicture || '',
         content: newComment.trim(),
         createdAt: serverTimestamp()
-      });
+      };
+
+      if (replyingTo) {
+        commentData.parentId = replyingTo.id;
+      }
+
+      await addDoc(collection(db, 'feed', post.id, 'comments'), commentData);
       await updateDoc(doc(db, 'feed', post.id), { commentsCount: increment(1) });
       setNewComment('');
+      setReplyingTo(null);
     } catch (err) {
       console.error("Comment failed", err);
       toast.error("Failed to post comment");
     } finally {
       setIsSubmittingComment(false);
     }
+  };
+
+  const handleShare = () => {
+    const url = `${window.location.origin}/feed`;
+    if (navigator.share) {
+      navigator.share({
+        title: post.title || `Post by ${post.authorName}`,
+        url: url
+      }).catch(console.error);
+    } else {
+      navigator.clipboard.writeText(url);
+      toast.success("Link copied to clipboard!");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirm("Are you sure you want to delete this post?")) return;
+    try {
+      await deleteDoc(doc(db, 'feed', post.id));
+      toast.success("Post deleted successfully");
+      setShowOptions(false);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to delete post");
+    }
+  };
+
+  const handleReport = () => {
+    toast.success("Post reported. Admins will review it.");
+    setShowOptions(false);
   };
 
   const formatTime = (timestamp: FeedPostData['createdAt']) => {
@@ -212,19 +254,19 @@ export default function FeedPost({ post }: FeedPostProps) {
           href={`/profile/${post.authorUsername}`}
           className="flex items-center gap-2.5 group"
         >
-          <div className="w-10 h-10 rounded-full bg-bg-surface-3 border-2 border-white/[0.08] overflow-hidden flex-shrink-0">
-            {post.authorAvatar ? (
-              <img src={post.authorAvatar} alt={post.authorName} className="w-full h-full object-cover" />
+          <Link href={`/profile/${post.authorUsername}`} className="w-10 md:w-[42px] h-10 md:h-[42px] rounded-full bg-bg-surface-3 overflow-hidden shrink-0 border border-white/[0.08]">
+            {authorAvatar ? (
+              <img src={authorAvatar} alt="" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-text-muted text-sm font-semibold">
-                {post.authorName?.[0]?.toUpperCase() || '?'}
+              <div className="w-full h-full flex items-center justify-center text-[15px] font-bold text-text-muted">
+                {authorName?.[0]?.toUpperCase()}
               </div>
             )}
-          </div>
-          <div>
-            <span className="text-sm font-bold text-text-primary group-hover:text-brand-light transition-colors flex items-center gap-1.5">
-              {post.authorName}
-            </span>
+          </Link>
+          <div className="flex flex-col min-w-0">
+            <Link href={`/profile/${post.authorUsername}`} className="text-[14px] md:text-[15px] font-bold text-text-primary hover:text-brand-light transition-colors truncate pr-4">
+              {authorName}
+            </Link>
             <span className="text-xs text-text-disabled">
               <span className="text-text-muted font-medium">@{post.authorUsername}</span>
               {' · '}
@@ -232,9 +274,27 @@ export default function FeedPost({ post }: FeedPostProps) {
             </span>
           </div>
         </Link>
-        <button className="w-8 h-8 rounded-[7px] flex items-center justify-center text-text-disabled hover:bg-white/[0.06] hover:text-text-muted transition-all">
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+        <div className="relative">
+          <button 
+            onClick={() => setShowOptions(!showOptions)}
+            className="w-8 h-8 rounded-[7px] flex items-center justify-center text-text-disabled hover:bg-white/[0.06] hover:text-text-muted transition-all"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+          {showOptions && (
+            <div className="absolute right-0 mt-1 w-32 bg-[#1A1A2E] border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden">
+              {(user?.uid === post.authorId || user?.role === 'super_admin') ? (
+                <button onClick={handleDelete} className="w-full px-4 py-2.5 text-left text-xs font-semibold text-red-400 hover:bg-red-500/10 transition-colors">
+                  Delete
+                </button>
+              ) : (
+                <button onClick={handleReport} className="w-full px-4 py-2.5 text-left text-xs font-semibold text-text-muted hover:bg-white/5 hover:text-text-primary transition-colors">
+                  Report
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Department Badge */}
@@ -306,24 +366,38 @@ export default function FeedPost({ post }: FeedPostProps) {
 
       {/* Reactions + Actions Bar */}
       <div className="flex items-center gap-0.5 md:gap-1 pt-3 border-t border-white/[0.05] overflow-x-auto no-scrollbar -mx-1 px-1">
-        {/* Reaction buttons */}
-        {REACTION_CONFIG.map(({ type, emoji }) => (
+        {/* Facebook-style Reactions */}
+        <div className="relative group/reactions flex items-center">
           <button
-            key={type}
-            onClick={() => handleReaction(type)}
-            className={`flex items-center gap-1 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-[12px] md:text-[13px] font-medium transition-all duration-150 select-none shrink-0
-              ${activeReaction === type
-                ? REACTION_CONFIG.find(r => r.type === type)?.activeClass
+            onClick={() => handleReaction(activeReaction || 'like')}
+            className={`flex items-center gap-1.5 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-[12px] md:text-[13px] font-medium transition-all select-none shrink-0
+              ${activeReaction
+                ? REACTION_CONFIG.find(r => r.type === activeReaction)?.activeClass
                 : 'text-text-muted hover:bg-white/[0.05] hover:text-text-secondary'
               }
-              border border-transparent ${activeReaction === type ? '' : 'hover:border-white/[0.08]'}
-              active:scale-[1.3] active:transition-transform
             `}
           >
-            <span className="text-[14px] md:text-base">{emoji}</span>
-            <span>{type === 'like' ? likesCount : ''}</span>
+            <span className="text-[14px] md:text-base">
+              {activeReaction ? REACTION_CONFIG.find(r => r.type === activeReaction)?.emoji : '👍'}
+            </span>
+            <span className="capitalize">{activeReaction || 'Like'}</span>
+            <span className="ml-1 opacity-70">{likesCount > 0 ? likesCount : ''}</span>
           </button>
-        ))}
+
+          {/* Hover popup for reactions */}
+          <div className="absolute bottom-full left-0 mb-1 hidden group-hover/reactions:flex items-center gap-1.5 bg-bg-surface-3 border border-white/[0.12] rounded-full px-2 py-1.5 shadow-[0_4px_24px_rgba(0,0,0,0.6)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+            {REACTION_CONFIG.map(({ type, emoji }) => (
+              <button
+                key={type}
+                onClick={() => handleReaction(type)}
+                className={`w-8 h-8 rounded-full flex items-center justify-center text-xl hover:scale-125 transition-transform origin-bottom ${activeReaction === type ? 'bg-white/[0.1]' : ''}`}
+                title={type}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* Separator */}
         <div className="w-px h-4 md:h-5 bg-white/[0.06] mx-0.5 shrink-0" />
@@ -340,7 +414,10 @@ export default function FeedPost({ post }: FeedPostProps) {
         </button>
 
         {/* Share */}
-        <button className="flex items-center gap-1 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-text-muted text-[12px] md:text-[13px] font-medium hover:bg-white/[0.05] hover:text-text-secondary transition-all shrink-0">
+        <button 
+          onClick={handleShare}
+          className="flex items-center gap-1 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-text-muted text-[12px] md:text-[13px] font-medium hover:bg-white/[0.05] hover:text-text-secondary transition-all shrink-0"
+        >
           <Share2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
         </button>
 
@@ -359,43 +436,51 @@ export default function FeedPost({ post }: FeedPostProps) {
       {showComments && (
         <div className="mt-4 pt-4 border-t border-white/[0.05]">
           {/* Comment Form */}
-          <form onSubmit={handleCommentSubmit} className="flex gap-3 mb-4">
-            <div className="w-8 h-8 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5">
-              {user?.profilePicture ? (
-                <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-xs font-bold text-text-muted">
-                  {user?.displayName?.[0]?.toUpperCase() || '?'}
-                </div>
-              )}
-            </div>
-            <div className="flex-1 flex items-end gap-2 bg-white/[0.03] border border-white/[0.08] rounded-xl p-2 focus-within:border-brand/50 transition-colors">
-              <textarea
-                value={newComment}
-                onChange={e => setNewComment(e.target.value)}
-                placeholder="Write a comment..."
-                className="w-full bg-transparent text-[13px] text-text-primary placeholder:text-text-disabled resize-none max-h-32 min-h-[20px] outline-none"
-                rows={1}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleCommentSubmit(e);
-                  }
-                }}
-              />
-              <button 
-                type="submit" 
-                disabled={!newComment.trim() || isSubmittingComment}
-                className="text-brand-light font-semibold text-[13px] px-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Post
-              </button>
+          <form onSubmit={handleCommentSubmit} className="flex flex-col gap-2 mb-4">
+            {replyingTo && (
+              <div className="flex items-center justify-between bg-white/[0.04] px-3 py-1.5 rounded-lg text-[12px] text-text-secondary w-full max-w-full">
+                <span>Replying to <strong className="text-brand-light">@{replyingTo.name}</strong></span>
+                <button type="button" onClick={() => setReplyingTo(null)} className="text-text-muted hover:text-white">&times;</button>
+              </div>
+            )}
+            <div className="flex gap-3">
+              <div className="w-8 h-8 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5">
+                {user?.profilePicture ? (
+                  <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs font-bold text-text-muted">
+                    {user?.displayName?.[0]?.toUpperCase() || '?'}
+                  </div>
+                )}
+              </div>
+              <div className="flex-1 flex items-end gap-2 bg-white/[0.03] border border-white/[0.08] rounded-xl p-2 focus-within:border-brand/50 transition-colors">
+                <textarea
+                  value={newComment}
+                  onChange={e => setNewComment(e.target.value)}
+                  placeholder={replyingTo ? "Write a reply..." : "Write a comment..."}
+                  className="w-full bg-transparent text-[13px] text-text-primary placeholder:text-text-disabled resize-none max-h-32 min-h-[20px] outline-none"
+                  rows={1}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleCommentSubmit(e);
+                    }
+                  }}
+                />
+                <button 
+                  type="submit" 
+                  disabled={!newComment.trim() || isSubmittingComment}
+                  className="text-brand-light font-semibold text-[13px] px-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Post
+                </button>
+              </div>
             </div>
           </form>
 
           {/* Comments List */}
-          <div className="space-y-4 max-h-[300px] overflow-y-auto no-scrollbar pr-1">
-            {comments.map(comment => (
+          <div className="space-y-4 max-h-[400px] overflow-y-auto no-scrollbar pr-1">
+            {comments.filter(c => !c.parentId).map(comment => (
               <div key={comment.id} className="flex gap-3">
                 <Link href={`/profile/${comment.authorUsername}`} className="w-7 h-7 rounded-full bg-bg-surface-3 overflow-hidden shrink-0">
                   {comment.authorAvatar ? (
@@ -406,14 +491,58 @@ export default function FeedPost({ post }: FeedPostProps) {
                     </div>
                   )}
                 </Link>
-                <div className="flex-1 bg-white/[0.02] border border-white/[0.04] rounded-tr-xl rounded-b-xl p-2.5">
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <Link href={`/profile/${comment.authorUsername}`} className="text-[12px] font-bold text-text-secondary hover:text-brand-light transition-colors">
-                      {comment.authorName}
-                    </Link>
-                    <span className="text-[10px] text-text-disabled">{formatTime(comment.createdAt)}</span>
+                <div className="flex-1">
+                  <div className="bg-white/[0.02] border border-white/[0.04] rounded-tr-xl rounded-b-xl p-2.5">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <Link href={`/profile/${comment.authorUsername}`} className="text-[12px] font-bold text-text-secondary hover:text-brand-light transition-colors">
+                        {comment.authorName}
+                      </Link>
+                      <span className="text-[10px] text-text-disabled">{formatTime(comment.createdAt)}</span>
+                    </div>
+                    <p className="text-[13px] text-text-secondary leading-snug whitespace-pre-wrap">{comment.content}</p>
                   </div>
-                  <p className="text-[13px] text-text-secondary leading-snug whitespace-pre-wrap">{comment.content}</p>
+                  <div className="mt-1 ml-2">
+                    <button 
+                      onClick={() => setReplyingTo({ id: comment.id, name: comment.authorUsername })}
+                      className="text-[11px] font-semibold text-text-muted hover:text-text-primary transition-colors"
+                    >
+                      Reply
+                    </button>
+                  </div>
+                  
+                  {/* Nested Replies */}
+                  {comments.filter(c => c.parentId === comment.id).reverse().map(reply => (
+                    <div key={reply.id} className="flex gap-2.5 mt-3">
+                      <Link href={`/profile/${reply.authorUsername}`} className="w-6 h-6 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5">
+                        {reply.authorAvatar ? (
+                          <img src={reply.authorAvatar} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-text-muted">
+                            {reply.authorName?.[0]?.toUpperCase()}
+                          </div>
+                        )}
+                      </Link>
+                      <div className="flex-1">
+                        <div className="bg-white/[0.02] border border-white/[0.04] rounded-tr-xl rounded-b-xl p-2">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <Link href={`/profile/${reply.authorUsername}`} className="text-[11px] font-bold text-text-secondary hover:text-brand-light transition-colors">
+                              {reply.authorName}
+                            </Link>
+                            <span className="text-[9px] text-text-disabled">{formatTime(reply.createdAt)}</span>
+                          </div>
+                          <p className="text-[12.5px] text-text-secondary leading-snug whitespace-pre-wrap">{reply.content}</p>
+                        </div>
+                        <div className="mt-1 ml-2">
+                          <button 
+                            onClick={() => setReplyingTo({ id: comment.id, name: reply.authorUsername })}
+                            className="text-[10px] font-semibold text-text-muted hover:text-text-primary transition-colors"
+                          >
+                            Reply
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}

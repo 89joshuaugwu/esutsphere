@@ -1,6 +1,6 @@
 import { db } from '@/lib/firebase';
 import {
-  collection, doc, getDoc, getDocs, updateDoc, addDoc,
+  collection, doc, getDoc, getDocs, updateDoc, addDoc, deleteDoc,
   query, where, orderBy, limit, startAfter,
   increment, serverTimestamp, writeBatch, deleteField,
   getCountFromServer, DocumentSnapshot, QueryConstraint,
@@ -226,15 +226,20 @@ export async function suspendUser(userId: string, reason: string, adminId: strin
 
 // ─── CONTENT MODERATION ─────────────────────────────────────────
 
-export async function removeContent(targetId: string, targetType: 'document' | 'post', adminId: string, adminName: string, reason: string) {
-  const col = targetType === 'document' ? 'documents' : 'posts';
-  await updateDoc(doc(db, col, targetId), {
-    isApproved: false,
-    isPublished: false,
-    removedBy: adminId,
-    removalReason: reason,
-    removedAt: serverTimestamp(),
-  });
+export async function removeContent(targetId: string, targetType: 'document' | 'post' | 'feed', adminId: string, adminName: string, reason: string) {
+  const col = targetType === 'document' ? 'documents' : targetType === 'post' ? 'posts' : 'feed';
+  
+  if (targetType === 'feed') {
+    await deleteDoc(doc(db, col, targetId));
+  } else {
+    await updateDoc(doc(db, col, targetId), {
+      isApproved: false,
+      isPublished: false,
+      removedBy: adminId,
+      removalReason: reason,
+      removedAt: serverTimestamp(),
+    });
+  }
   await logAdminAction({ adminId, adminName, adminRole: 'super_admin', action: 'remove_content', targetId, targetType, details: { reason } });
 }
 
@@ -279,7 +284,7 @@ export async function logAdminAction(log: {
   adminRole: 'super_admin' | 'class_admin';
   action: AdminAction;
   targetId: string;
-  targetType: 'user' | 'document' | 'post' | 'report' | 'setting';
+  targetType: 'user' | 'document' | 'post' | 'feed' | 'report' | 'setting';
   details: Record<string, unknown>;
 }) {
   try {
@@ -325,6 +330,17 @@ export async function getAdminPosts() {
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (error) {
     console.error('Error fetching admin posts:', error);
+    return [];
+  }
+}
+
+export async function getAdminFeeds() {
+  try {
+    const q = query(collection(db, 'feed'), orderBy('createdAt', 'desc'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    console.error('Error fetching admin feeds:', error);
     return [];
   }
 }

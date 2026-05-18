@@ -18,6 +18,7 @@ export default function AdminSettingsPage() {
   const [showAnnouncement, setShowAnnouncement] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [maintenanceConfirm, setMaintenanceConfirm] = useState(false);
+  const [adminNotificationEmails, setAdminNotificationEmails] = useState("");
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "settings", "global"), (docSnap) => {
@@ -27,6 +28,7 @@ export default function AdminSettingsPage() {
         setRegistrationOpen(data.registrationOpen ?? true);
         setAutoApproval(data.autoApproval ?? false);
         setAnnouncement(data.announcement ?? "");
+        setAdminNotificationEmails(data.adminNotificationEmails ?? "");
       }
     });
     return () => unsub();
@@ -252,6 +254,22 @@ export default function AdminSettingsPage() {
               >
                 <Bell className="w-3 h-3" /> Test Push
               </button>
+            </div>
+
+            <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+              <p className="text-[14px] font-semibold text-text-primary mb-1">Admin Notification Emails</p>
+              <p className="text-[12px] text-text-muted mb-3">Comma-separated list of emails that will receive system alerts (e.g., new reports, pending approvals).</p>
+              <input
+                type="text"
+                value={adminNotificationEmails}
+                onChange={(e) => setAdminNotificationEmails(e.target.value)}
+                onBlur={() => {
+                  updateSetting("adminNotificationEmails", adminNotificationEmails);
+                  toast.success("Notification emails updated");
+                }}
+                placeholder="admin@esutsphere.com, dev@esutsphere.com"
+                className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+              />
             </div>
           </div>
         </div>

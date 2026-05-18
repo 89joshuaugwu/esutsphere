@@ -39,6 +39,8 @@ export interface User {
   followersCount: number;
   followingCount: number;
   uploadsCount: number;
+  feedsCount?: number;
+  postsCount?: number;
   totalLikesReceived: number;
   totalDownloads: number;
 
@@ -340,7 +342,7 @@ export interface AdminLog {
   adminRole: 'super_admin' | 'class_admin';
   action: AdminAction;
   targetId: string;
-  targetType: 'user' | 'document' | 'post' | 'report' | 'setting';
+  targetType: 'user' | 'document' | 'post' | 'feed' | 'report' | 'setting';
   details: Record<string, unknown>;
   timestamp: Timestamp;
 }

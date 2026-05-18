@@ -2,7 +2,7 @@
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { MapPin, Calendar, MessageCircle, Camera, Upload, PenLine, Heart, Download, Eye, FileText, LogIn, UserPlus, Loader2, UserX } from "lucide-react";
+import { MapPin, Calendar, MessageCircle, Camera, Upload, PenLine, Heart, Download, Eye, FileText, LogIn, UserPlus, Loader2, UserX, Hash, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserByUsername } from "@/lib/firestore";
 import type { User } from "@/types";
@@ -18,12 +18,13 @@ const BADGE_DATA: Record<string, { emoji: string; name: string; desc: string; co
 
 export default function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = use(params);
-  const [activeTab, setActiveTab] = useState<"uploads" | "posts" | "badges">("uploads");
+  const [activeTab, setActiveTab] = useState<"feeds" | "uploads" | "posts" | "badges">("feeds");
   const { user } = useAuth();
   const isLoggedIn = !!user;
   const [profile, setProfile] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [viewerImage, setViewerImage] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchProfile() {
@@ -108,15 +109,19 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     : "Unknown";
 
   const tabs = [
+    { key: "feeds" as const, label: "Feeds", count: profile.feedsCount || 0 },
+    { key: "posts" as const, label: "Blogs", count: profile.postsCount || 0 },
     { key: "uploads" as const, label: "Uploads", count: profile.uploadsCount || 0 },
-    { key: "posts" as const, label: "Blog Posts", count: 0 },
     { key: "badges" as const, label: "Badges", count: profile.badges?.length || 0 },
   ];
 
   return (
     <div className="-mx-4 md:-mx-6 lg:-mx-8 -mt-4 md:-mt-6 lg:-mt-8">
       {/* ── Cover Photo ──────────────────────────────────── */}
-      <div className="relative w-full h-[180px] md:h-[220px] overflow-hidden">
+      <div 
+        className="relative w-full h-[180px] md:h-[220px] overflow-hidden cursor-pointer"
+        onClick={() => { if (profile.coverPhoto) setViewerImage(profile.coverPhoto); }}
+      >
         {profile.coverPhoto ? (
           <img src={profile.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
         ) : (
@@ -134,7 +139,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             transition={{ duration: 0.4 }}
             src={avatarUrl}
             alt={profile.displayName}
-            className={`w-[104px] h-[104px] rounded-full object-cover border-4 border-bg-base shadow-[0_4px_20px_rgba(0,0,0,0.5)] ${profile.isVerified ? "outline-3 outline-brand outline-offset-[3px]" : ""}`}
+            onClick={() => setViewerImage(avatarUrl)}
+            className={`w-[104px] h-[104px] rounded-full object-cover border-4 border-bg-base shadow-[0_4px_20px_rgba(0,0,0,0.5)] cursor-pointer hover:opacity-90 transition-opacity ${profile.isVerified ? "outline-3 outline-brand outline-offset-[3px]" : ""}`}
           />
           {/* Online indicator - no edit buttons on avatar */}
         </div>
@@ -215,7 +221,6 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         {[
           { label: "Followers", value: profile.followersCount || 0 },
           { label: "Following", value: profile.followingCount || 0 },
-          { label: "Uploads", value: profile.uploadsCount || 0 },
           { label: "Downloads", value: (profile.totalDownloads || 0).toLocaleString() },
           { label: "Points", value: (profile.points || 0).toLocaleString(), isPoints: true },
         ].map((s, i, arr) => (
@@ -282,6 +287,18 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
       {/* ── Tab Content ──────────────────────────────────── */}
       <div className="px-6 md:px-10 py-8">
+        {activeTab === "feeds" && (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <Hash className="w-14 h-14 text-white/[0.08] mb-3" />
+            <p className="text-text-muted mb-4">No feeds yet.</p>
+            {isOwner && (
+              <Link href="/feed" className="flex items-center gap-2 bg-brand text-white text-sm font-semibold px-5 py-2.5 rounded-[10px] hover:bg-brand-light transition-colors">
+                <PenLine className="w-4 h-4" /> Post a feed
+              </Link>
+            )}
+          </div>
+        )}
+
         {activeTab === "uploads" && (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Upload className="w-14 h-14 text-white/[0.08] mb-3" />
@@ -340,6 +357,29 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           </div>
         )}
       </div>
+
+      {/* Image Viewer Modal */}
+      {viewerImage && (
+        <div 
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={() => setViewerImage(null)}
+        >
+          <div className="relative max-w-4xl max-h-screen w-full flex items-center justify-center p-2">
+            <button 
+              onClick={() => setViewerImage(null)}
+              className="absolute top-2 right-2 w-10 h-10 bg-black/50 hover:bg-black/80 rounded-full flex items-center justify-center text-white transition-colors"
+            >
+              <X className="w-6 h-6" />
+            </button>
+            <img 
+              src={viewerImage} 
+              alt="Expanded view" 
+              className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl"
+              onClick={(e) => e.stopPropagation()} 
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

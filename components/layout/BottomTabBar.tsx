@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, BookOpen, Plus, Bell, Compass } from "lucide-react";
+import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
 const TABS = [
   { label: "Home", href: "/feed", icon: Home },
@@ -13,6 +14,7 @@ const TABS = [
 
 export default function BottomTabBar() {
   const pathname = usePathname();
+  const unreadCount = useUnreadNotifications();
 
   return (
     <div
@@ -46,11 +48,21 @@ export default function BottomTabBar() {
           <Link
             key={tab.href}
             href={tab.href}
-            className={`flex flex-col items-center justify-center gap-1 flex-1 h-full transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 flex-1 h-full transition-colors relative ${
               isActive ? "text-brand-light" : "text-text-disabled"
             }`}
           >
-            <Icon className="w-5 h-5" />
+            <div className="relative">
+              <Icon className="w-5 h-5" />
+              {tab.label === "Alerts" && unreadCount > 0 && (
+                <span
+                  className="absolute -top-[5px] -right-[5px] min-w-[15px] h-[15px] px-[3px] rounded-full bg-brand border-2 border-[#0c0c16] flex items-center justify-center text-[8px] font-bold text-white shadow-sm"
+                  style={{ animation: "pop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)" }}
+                >
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </div>
             <span className="text-[10px] font-semibold uppercase tracking-[0.3px]">{tab.label}</span>
           </Link>
         );

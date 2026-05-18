@@ -2,14 +2,16 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, Bell, LogOut, Settings, User, LayoutDashboard, ChevronDown } from "lucide-react";
+import { Search, Bell, LogOut, Settings, User, LayoutDashboard, Shield } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import Logo from "@/components/ui/Logo";
+import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
 export default function TopNav() {
   const { user, firebaseUser, signOut } = useAuth();
   const [showDropdown, setShowDropdown] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  const unreadCount = useUnreadNotifications();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -54,13 +56,13 @@ export default function TopNav() {
           const q = (e.currentTarget.elements.namedItem("q") as HTMLInputElement).value;
           if (q.trim()) router.push(`/search?q=${encodeURIComponent(q.trim())}`);
         }}
-        className="flex-1 max-w-[440px] mx-auto relative hidden md:block"
+        className="flex-1 max-w-[440px] mx-auto relative flex"
       >
         <Search className="w-[15px] h-[15px] text-text-disabled absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           name="q"
-          placeholder="Search documents, posts, users..."
+          placeholder="Search..."
           onFocus={() => setSearchFocused(true)}
           onBlur={() => setSearchFocused(false)}
           className={`w-full h-[38px] bg-white/[0.05] border border-white/[0.08] rounded-[10px] pl-[38px] pr-3.5 text-text-primary text-[13px] outline-hidden transition-all duration-200 placeholder:text-text-disabled ${
@@ -73,22 +75,32 @@ export default function TopNav() {
 
       {/* Right Side */}
       <div className="flex items-center gap-2.5 ml-auto">
-        {/* Mobile search button */}
-        <button className="md:hidden w-[38px] h-[38px] rounded-[9px] flex items-center justify-center text-text-muted hover:bg-white/[0.06] hover:text-text-primary transition-all">
-          <Search className="w-[18px] h-[18px]" />
-        </button>
 
-        {/* Notification bell */}
+        {/* Admin Link (Mobile Only) */}
+        {(user?.role === 'super_admin' || user?.role === 'class_admin') && (
+          <Link
+            href="/admin"
+            className="md:hidden relative w-[38px] h-[38px] rounded-[9px] flex items-center justify-center text-text-muted hover:bg-white/[0.06] hover:text-text-primary transition-all border border-transparent hover:border-white/[0.08]"
+          >
+            <Shield className="w-[18px] h-[18px] text-brand-light" />
+          </Link>
+        )}
+
+        {/* Notification bell (Desktop Only since mobile has it in bottom bar) */}
         <Link
           href="/notifications"
-          className="relative w-[38px] h-[38px] rounded-[9px] flex items-center justify-center text-text-muted hover:bg-white/[0.06] hover:text-text-primary transition-all border border-transparent hover:border-white/[0.08]"
+          className="hidden md:flex relative w-[38px] h-[38px] rounded-[9px] items-center justify-center text-text-muted hover:bg-white/[0.06] hover:text-text-primary transition-all border border-transparent hover:border-white/[0.08]"
         >
           <Bell className="w-[18px] h-[18px]" />
-          {/* Unread dot */}
-          <span
-            className="absolute top-[5px] right-[5px] w-2 h-2 rounded-full bg-brand border-2 border-[#080810]"
-            style={{ animation: "dot-pulse 2s ease-in-out infinite" }}
-          />
+          {/* Unread badge */}
+          {unreadCount > 0 && (
+            <span
+              className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand border-2 border-[#080810] flex items-center justify-center text-[10px] font-bold text-white shadow-sm"
+              style={{ animation: "pop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)" }}
+            >
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
         </Link>
 
         {/* User avatar + dropdown */}

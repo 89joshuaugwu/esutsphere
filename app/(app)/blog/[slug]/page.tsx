@@ -1,8 +1,11 @@
 "use client";
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Calendar, Clock, Eye, Heart, MessageCircle, Bookmark, Share2 } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Eye, Heart, MessageCircle, Bookmark, Share2, Flame, Lightbulb, Laugh } from "lucide-react";
 import { POST_CATEGORIES } from "@/constants/departments";
+import { useAuth } from "@/hooks/useAuth";
+import toast from "react-hot-toast";
+import type { ReactionType } from "@/types";
 
 const CATEGORY_COLORS: Record<string, string> = {
   campus_news: "bg-cyan/[0.12] text-cyan border-cyan/25",
@@ -13,30 +16,81 @@ const CATEGORY_COLORS: Record<string, string> = {
   lifestyle: "bg-[rgba(236,72,153,0.12)] text-[#EC4899] border-[rgba(236,72,153,0.25)]",
 };
 
+const REACTION_CONFIG: {
+  type: ReactionType;
+  emoji: string;
+  icon: React.ElementType;
+  activeClass: string;
+}[] = [
+  { type: 'like', emoji: '👍', icon: Heart, activeClass: 'bg-brand/12 border-brand/30 text-brand-light' },
+  { type: 'love', emoji: '❤️', icon: Heart, activeClass: 'bg-red-500/10 border-red-500/25 text-red-400' },
+  { type: 'fire', emoji: '🔥', icon: Flame, activeClass: 'bg-orange-500/10 border-orange-500/25 text-orange-400' },
+  { type: 'insightful', emoji: '💡', icon: Lightbulb, activeClass: 'bg-yellow-500/10 border-yellow-500/25 text-yellow-400' },
+  { type: 'funny', emoji: '😂', icon: Laugh, activeClass: 'bg-cyan/10 border-cyan/25 text-cyan-light' },
+];
+
 export default function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
+  const { user } = useAuth();
 
   const [post, setPost] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [activeReaction, setActiveReaction] = useState<ReactionType | null>(null);
+  const [isBookmarked, setIsBookmarked] = useState(false);
+  const [likesCount, setLikesCount] = useState(0);
+  const [commentsCount, setCommentsCount] = useState(0);
+  
+  const [comments, setComments] = useState<any[]>([]);
+  const [newComment, setNewComment] = useState("");
+  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
 
   useEffect(() => {
+    let unsubComments = () => {};
+
     async function loadPost() {
       try {
-        const { doc, getDoc, updateDoc, increment } = await import("firebase/firestore");
+        const { collection, query, where, getDocs, updateDoc, increment, onSnapshot } = await import("firebase/firestore");
         const { db } = await import("@/lib/firebase");
         
-        const docRef = doc(db, "posts", slug);
-        const snap = await getDoc(docRef);
+        const q = query(collection(db, "posts"), where("slug", "==", slug));
+        const snap = await getDocs(q);
         
-        if (snap.exists()) {
-          setPost({ id: snap.id, ...snap.data() });
+        if (!snap.empty) {
+          const docSnap = snap.docs[0];
+          const postData = { id: docSnap.id, ...docSnap.data() } as any;
+          setPost(postData);
+          setLikesCount(postData.likesCount || 0);
+          setCommentsCount(postData.commentsCount || 0);
           
           // Increment view count
           try {
-            await updateDoc(docRef, { viewCount: increment(1) });
+            await updateDoc(docSnap.ref, { viewCount: increment(1) });
           } catch (e) {
             // ignore if permission denied
           }
+
+          // Fetch interactions if user is logged in
+          if (user) {
+            const reactionQ = query(collection(db, 'reactions'), where('targetId', '==', docSnap.id), where('userId', '==', user.uid));
+            const reactionSnap = await getDocs(reactionQ);
+            if (!reactionSnap.empty) {
+              setActiveReaction(reactionSnap.docs[0].data().reactionType as ReactionType);
+            }
+
+            const bookmarkQ = query(collection(db, 'bookmarks'), where('targetId', '==', docSnap.id), where('userId', '==', user.uid));
+            const bookmarkSnap = await getDocs(bookmarkQ);
+            if (!bookmarkSnap.empty) {
+              setIsBookmarked(true);
+            }
+          }
+
+          // Listen to comments
+          const { orderBy } = await import("firebase/firestore");
+          const commentsQ = query(collection(db, 'posts', docSnap.id, 'comments'), orderBy('createdAt', 'desc'));
+          unsubComments = onSnapshot(commentsQ, (csnap) => {
+            setComments(csnap.docs.map(d => ({ id: d.id, ...d.data() })));
+          });
+
         }
       } catch (err) {
         console.error("Failed to fetch post:", err);
@@ -45,7 +99,126 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       }
     }
     loadPost();
-  }, [slug]);
+    return () => unsubComments();
+  }, [slug, user]);
+
+  const handleReaction = async (type: ReactionType) => {
+    if (!user || !post) {
+      toast.error("Please login to react");
+      return;
+    }
+    
+    const { doc, setDoc, deleteDoc, updateDoc, increment, serverTimestamp } = await import("firebase/firestore");
+    const { db } = await import("@/lib/firebase");
+
+    const oldReaction = activeReaction;
+    const isRemoving = oldReaction === type;
+    const newReaction = isRemoving ? null : type;
+    
+    setActiveReaction(newReaction);
+    if (isRemoving) setLikesCount(prev => Math.max(0, prev - 1));
+    else if (!oldReaction) setLikesCount(prev => prev + 1);
+
+    try {
+      const reactionRef = doc(db, 'reactions', `${user.uid}_${post.id}`);
+      const postRef = doc(db, 'posts', post.id);
+
+      if (isRemoving) {
+        await deleteDoc(reactionRef);
+        await updateDoc(postRef, { likesCount: increment(-1) });
+      } else {
+        await setDoc(reactionRef, {
+          userId: user.uid,
+          targetId: post.id,
+          targetType: 'post',
+          reactionType: type,
+          createdAt: serverTimestamp()
+        });
+        if (!oldReaction) {
+          await updateDoc(postRef, { likesCount: increment(1) });
+        }
+      }
+    } catch (err) {
+      console.error("Reaction failed", err);
+      setActiveReaction(oldReaction);
+      if (isRemoving) setLikesCount(prev => prev + 1);
+      else if (!oldReaction) setLikesCount(prev => Math.max(0, prev - 1));
+      toast.error("Failed to react");
+    }
+  };
+
+  const handleBookmark = async () => {
+    if (!user || !post) {
+      toast.error("Please login to bookmark");
+      return;
+    }
+
+    const { doc, setDoc, deleteDoc, serverTimestamp } = await import("firebase/firestore");
+    const { db } = await import("@/lib/firebase");
+
+    const wasBookmarked = isBookmarked;
+    setIsBookmarked(!wasBookmarked);
+
+    try {
+      const bookmarkRef = doc(db, 'bookmarks', `${user.uid}_${post.id}`);
+      if (wasBookmarked) {
+        await deleteDoc(bookmarkRef);
+      } else {
+        await setDoc(bookmarkRef, {
+          userId: user.uid,
+          targetId: post.id,
+          targetType: 'post',
+          createdAt: serverTimestamp()
+        });
+      }
+    } catch (err) {
+      console.error("Bookmark failed", err);
+      setIsBookmarked(wasBookmarked);
+      toast.error("Failed to bookmark");
+    }
+  };
+
+  const handleCommentSubmit = async () => {
+    if (!user || !post) {
+      toast.error("Please login to comment");
+      return;
+    }
+    if (!newComment.trim()) return;
+
+    setIsSubmittingComment(true);
+    try {
+      const { collection, addDoc, updateDoc, doc, increment, serverTimestamp } = await import("firebase/firestore");
+      const { db } = await import("@/lib/firebase");
+
+      await addDoc(collection(db, 'posts', post.id, 'comments'), {
+        authorId: user.uid,
+        authorName: user.displayName,
+        authorUsername: user.username,
+        authorAvatar: user.profilePicture || '',
+        content: newComment.trim(),
+        createdAt: serverTimestamp()
+      });
+      await updateDoc(doc(db, 'posts', post.id), { commentsCount: increment(1) });
+      setCommentsCount(prev => prev + 1);
+      setNewComment('');
+    } catch (err) {
+      console.error("Comment failed", err);
+      toast.error("Failed to post comment");
+    } finally {
+      setIsSubmittingComment(false);
+    }
+  };
+
+  const formatTime = (timestamp: any) => {
+    if (!timestamp) return 'just now';
+    const seconds = timestamp?.seconds;
+    if (!seconds) return 'just now';
+    const diff = Math.floor((Date.now() / 1000) - seconds);
+    if (diff < 60) return 'just now';
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    return `${Math.floor(diff / 86400)}d ago`;
+  };
 
   if (loading) return <div className="py-20 text-center text-brand">Loading...</div>;
   if (!post) return <div className="py-20 text-center text-text-muted">Post not found.</div>;
@@ -95,8 +268,8 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           </div>
           <div className="flex items-center gap-3.5">
             <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Eye className="w-3.5 h-3.5" /> {post.viewCount}</span>
-            <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Heart className="w-3.5 h-3.5" /> {post.likesCount}</span>
-            <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><MessageCircle className="w-3.5 h-3.5" /> {post.commentsCount}</span>
+            <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Heart className="w-3.5 h-3.5" /> {likesCount}</span>
+            <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><MessageCircle className="w-3.5 h-3.5" /> {commentsCount}</span>
           </div>
         </div>
 
@@ -164,25 +337,30 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       {/* ── Reaction Bar ──────────────────────────────────── */}
       <div className="max-w-[800px] mx-auto px-5 md:px-10 pb-6">
         <div className="bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[14px] p-3.5 flex items-center gap-1.5 flex-wrap">
-          {[
-            { emoji: "👍", label: "Like", count: 89 },
-            { emoji: "❤️", label: "Love", count: 34 },
-            { emoji: "🔥", label: "Fire", count: 22 },
-            { emoji: "💡", label: "Insightful", count: 15 },
-            { emoji: "😂", label: "Funny", count: 8 },
-          ].map(r => (
+          {REACTION_CONFIG.map(({ type, emoji, activeClass }) => (
             <button
-              key={r.label}
-              className="flex items-center gap-[7px] px-3.5 py-2 rounded-full bg-white/[0.04] border border-white/[0.08] text-text-muted text-[13px] font-medium hover:bg-white/[0.08] hover:border-white/[0.14] hover:scale-105 active:scale-95 transition-all select-none"
+              key={type}
+              onClick={() => handleReaction(type)}
+              className={`flex items-center gap-[7px] px-3.5 py-2 rounded-full border text-[13px] font-medium transition-all select-none
+                ${activeReaction === type 
+                  ? activeClass 
+                  : 'bg-white/[0.04] border-white/[0.08] text-text-muted hover:bg-white/[0.08] hover:border-white/[0.14]'
+                }
+              `}
             >
-              <span className="text-[17px]">{r.emoji}</span>
-              <span className="font-semibold min-w-[18px]">{r.count}</span>
+              <span className="text-[17px]">{emoji}</span>
+              <span className="font-semibold min-w-[18px]">{type === 'like' ? likesCount : ''}</span>
             </button>
           ))}
           <div className="w-px h-6 bg-white/[0.08] mx-0.5" />
           <div className="ml-auto flex gap-2">
-            <button className="w-[38px] h-[38px] rounded-[9px] bg-white/[0.04] border border-white/[0.08] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all">
-              <Bookmark className="w-4 h-4" />
+            <button 
+              onClick={handleBookmark}
+              className={`w-[38px] h-[38px] rounded-[9px] border flex items-center justify-center transition-all
+                ${isBookmarked ? 'bg-gold/10 border-gold/20 text-gold' : 'bg-white/[0.04] border-white/[0.08] text-text-muted hover:bg-white/[0.08] hover:text-text-primary'}
+              `}
+            >
+              <Bookmark className="w-4 h-4" fill={isBookmarked ? 'currentColor' : 'none'} />
             </button>
             <button className="w-[38px] h-[38px] rounded-[9px] bg-white/[0.04] border border-white/[0.08] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all">
               <Share2 className="w-4 h-4" />
@@ -197,19 +375,37 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           <div className="flex items-center justify-between mb-5">
             <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
               <MessageCircle className="w-4 h-4" /> Comments
-              <span className="text-xs font-semibold text-text-muted bg-white/[0.06] rounded-full px-2 py-[2px]">{post.commentsCount}</span>
+              <span className="text-xs font-semibold text-text-muted bg-white/[0.06] rounded-full px-2 py-[2px]">{commentsCount || comments.length}</span>
             </h3>
           </div>
 
           {/* New comment */}
           <div className="flex gap-3 items-start mb-6">
-            <div className="w-9 h-9 rounded-full bg-brand/20 flex items-center justify-center text-xs font-bold text-brand-light shrink-0">Y</div>
+            <div className="w-9 h-9 rounded-full bg-bg-surface-3 overflow-hidden flex items-center justify-center shrink-0">
+              {user?.profilePicture ? (
+                <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-xs font-bold text-text-muted">{user?.displayName?.[0]?.toUpperCase() || '?'}</span>
+              )}
+            </div>
             <div className="flex-1 flex gap-2">
               <textarea
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
                 placeholder="Add a comment..."
                 className="flex-1 min-h-[48px] max-h-[120px] bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] focus:min-h-[72px] transition-all resize-none placeholder:text-text-disabled leading-[22px]"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleCommentSubmit();
+                  }
+                }}
               />
-              <button className="h-10 px-4 rounded-[9px] bg-brand text-white text-[13px] font-semibold shrink-0 hover:bg-brand-light transition-colors self-end">
+              <button 
+                onClick={handleCommentSubmit}
+                disabled={!newComment.trim() || isSubmittingComment}
+                className="h-10 px-4 rounded-[9px] bg-brand text-white text-[13px] font-semibold shrink-0 hover:bg-brand-light transition-colors self-end disabled:opacity-50"
+              >
                 Post
               </button>
             </div>
@@ -217,35 +413,28 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
           {/* Comment list */}
           <div className="space-y-0">
-            {[
-              { name: "Emeka Obi", handle: "@emekaobi", text: "This was such an incredible event! The robotics demo was mind-blowing.", time: "2h ago", likes: 12 },
-              { name: "Chika Nwankwo", handle: "@chikankwo", text: "I was part of the hackathon team that built the agriculture tool. Thank you for the coverage! 🙏", time: "5h ago", likes: 28 },
-              { name: "Temi Adewale", handle: "@temilade", text: "The panel discussion with the Flutterwave engineer was my favorite part. So insightful.", time: "1d ago", likes: 8 },
-            ].map((c, i) => (
-              <div key={i} className="flex gap-3 py-4 border-b border-white/[0.04] last:border-b-0" style={{ animation: `card-enter 0.3s cubic-bezier(0.16,1,0.3,1) ${i * 80}ms both` }}>
+            {comments.map((c, i) => (
+              <div key={c.id} className="flex gap-3 py-4 border-b border-white/[0.04] last:border-b-0" style={{ animation: `card-enter 0.3s cubic-bezier(0.16,1,0.3,1) ${i * 50}ms both` }}>
                 <img
-                  src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${c.handle}`}
-                  alt={c.name}
+                  src={c.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.authorUsername}`}
+                  alt={c.authorName}
                   className="w-9 h-9 rounded-full object-cover shrink-0"
                 />
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-[13px] font-bold text-text-primary">{c.name}</span>
-                    <span className="text-xs text-text-disabled">{c.handle}</span>
-                    <span className="text-[11px] text-text-disabled ml-auto">{c.time}</span>
+                    <span className="text-[13px] font-bold text-text-primary hover:text-brand-light transition-colors cursor-pointer">
+                      <Link href={`/profile/${c.authorUsername}`}>{c.authorName}</Link>
+                    </span>
+                    <span className="text-xs text-text-disabled">@{c.authorUsername}</span>
+                    <span className="text-[11px] text-text-disabled ml-auto">{formatTime(c.createdAt)}</span>
                   </div>
-                  <p className="text-sm text-text-secondary leading-[22px]">{c.text}</p>
-                  <div className="flex items-center gap-3 mt-2">
-                    <button className="text-xs font-medium text-text-disabled flex items-center gap-1 hover:text-text-muted transition-colors">
-                      <Heart className="w-3 h-3" /> {c.likes}
-                    </button>
-                    <button className="text-xs font-medium text-text-disabled hover:text-text-muted transition-colors">
-                      Reply
-                    </button>
-                  </div>
+                  <p className="text-sm text-text-secondary leading-[22px] whitespace-pre-wrap">{c.content}</p>
                 </div>
               </div>
             ))}
+            {comments.length === 0 && (
+              <div className="text-center text-text-muted py-4 text-sm">No comments yet.</div>
+            )}
           </div>
         </div>
       </div>

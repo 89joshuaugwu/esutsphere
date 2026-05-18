@@ -12,15 +12,13 @@ importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging-comp
 // to pass the config, or instruct the user to update this.
 
 const firebaseConfig = {
-  // Replace these with your project's configuration
-  // You will need to hardcode your config here since process.env doesn't work in standard service workers
-  // or use a bundler plugin to inject them.
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyAM1nVWNjL29EZx9QLkvZVnKeKDMzUVBZQ",
+  authDomain: "esutsphere.firebaseapp.com",
+  projectId: "esutsphere",
+  storageBucket: "esutsphere.firebasestorage.app",
+  messagingSenderId: "48493367725",
+  appId: "1:48493367725:web:9774dec47a83b121f31124",
+  measurementId: "G-2F3HZRXWDC"
 };
 
 firebase.initializeApp(firebaseConfig);

@@ -73,7 +73,7 @@ export function useFCM() {
           console.log('Message received. ', payload);
           if (payload.notification) {
             toast(payload.notification.title || "New Notification", {
-              icon: payload.notification.image ? <img src={payload.notification.image} className="w-8 h-8 rounded-full" /> : '🔔',
+              icon: '🔔',
             });
           }
         });
