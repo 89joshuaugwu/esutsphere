@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import DocumentCard from "@/components/library/DocumentCard";
 import UploadModal from "@/components/library/UploadModal";
@@ -105,7 +105,7 @@ export default function LibraryPage() {
               {/* Meta strip */}
               <div className="flex items-center gap-4 mt-2.5">
                 <span className="flex items-center gap-1.5 text-[13px] font-medium text-text-muted">
-                  <FileText className="w-3.5 h-3.5" /> {MOCK_DOCS.length} documents
+                  <FileText className="w-3.5 h-3.5" /> {filteredDocs.length} documents
                 </span>
                 <span className="w-1 h-1 rounded-full bg-white/20" />
                 <span className="text-[13px] font-medium text-text-muted">
