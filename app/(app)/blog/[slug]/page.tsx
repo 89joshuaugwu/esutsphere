@@ -1,5 +1,5 @@
 "use client";
-import { use } from "react";
+import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, Calendar, Clock, Eye, Heart, MessageCircle, Bookmark, Share2 } from "lucide-react";
 import { POST_CATEGORIES } from "@/constants/departments";
@@ -16,22 +16,39 @@ const CATEGORY_COLORS: Record<string, string> = {
 export default function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
 
-  // Mock post data
-  const post = {
-    title: "Everything You Missed at the ESUT Tech Fest 2025",
-    category: "campus_news" as const,
-    coverImage: "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1200&auto=format&fit=crop&q=80",
-    readingTimeMinutes: 5,
-    authorName: "Jane Smith",
-    authorUsername: "janesmith",
-    authorAvatar: "",
-    authorDept: "Computer Science · 400L",
-    publishedDate: "Oct 12, 2025",
-    viewCount: 432,
-    likesCount: 89,
-    commentsCount: 24,
-    bookmarksCount: 15,
-  };
+  const [post, setPost] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadPost() {
+      try {
+        const { doc, getDoc, updateDoc, increment } = await import("firebase/firestore");
+        const { db } = await import("@/lib/firebase");
+        
+        const docRef = doc(db, "posts", slug);
+        const snap = await getDoc(docRef);
+        
+        if (snap.exists()) {
+          setPost({ id: snap.id, ...snap.data() });
+          
+          // Increment view count
+          try {
+            await updateDoc(docRef, { viewCount: increment(1) });
+          } catch (e) {
+            // ignore if permission denied
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch post:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadPost();
+  }, [slug]);
+
+  if (loading) return <div className="py-20 text-center text-brand">Loading...</div>;
+  if (!post) return <div className="py-20 text-center text-text-muted">Post not found.</div>;
 
   const catLabel = POST_CATEGORIES.find(c => c.value === post.category)?.label || post.category;
   const catColor = CATEGORY_COLORS[post.category] || "bg-white/10 text-text-muted border-white/10";
@@ -92,60 +109,10 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       {/* ── Article Body + Sidebar ─────────────────────────── */}
       <div className="max-w-[1100px] mx-auto px-5 md:px-10 flex gap-10 lg:gap-16">
         {/* Article Body */}
-        <article className="blog-article-body flex-1 min-w-0 pb-12">
-          <p>
-            The atmosphere was electric as students from across various faculties gathered at the main auditorium.
-            This year&apos;s Tech Fest was not just about coding; it was a celebration of innovation and student-led
-            solutions to real-world problems facing the Nigerian tech ecosystem.
-          </p>
-
-          <h2>The Hackathon Highlights</h2>
-          <p>
-            Over 20 teams participated in the 24-hour hackathon. The winning project, an <strong>AI-driven
-            agricultural mapping tool</strong>, was developed by a group of 300L Computer Science students. It highlighted
-            the sheer talent hidden within our campus.
-          </p>
-
-          <blockquote>
-            &quot;We wanted to build something that actually solves a local problem. Tech isn&apos;t just about flashy apps;
-            it&apos;s about impact.&quot; — Lead Developer, Winning Team
-          </blockquote>
-
-          <h2>Industry Panel Sessions</h2>
-          <p>
-            Beyond the hackathon, we had engaging panel sessions with industry leaders who shared insights on
-            navigating the tech landscape post-graduation. Speakers from <strong>Flutterwave</strong>, <strong>Paystack</strong>,
-            and <strong>Andela</strong> discussed the future of fintech, developer career paths, and the growing demand
-            for Nigerian tech talent globally.
-          </p>
-
-          <h3>Key Takeaways from the Panels</h3>
-          <ul>
-            <li>Start building projects early — your portfolio matters more than your CGPA for tech roles</li>
-            <li>Open source contributions can land you international opportunities</li>
-            <li>Remote work is not just a trend — it&apos;s the future of Nigerian tech employment</li>
-            <li>Soft skills matter: communication, teamwork, and problem-solving are non-negotiable</li>
-          </ul>
-
-          <h2>The Robotics Exhibition</h2>
-          <p>
-            The Electrical Engineering department stunned everyone with their autonomous drone prototype. While still
-            in development, the team demonstrated basic obstacle avoidance and GPS-guided navigation — all built with
-            components sourced locally from Computer Village, Lagos.
-          </p>
-
-          <p>
-            For those who missed it, mark your calendars for next year. The organizing committee has already announced
-            that Tech Fest 2026 will be even bigger, with plans for inter-university hackathons and a startup pitch
-            competition with real investment prizes.
-          </p>
-
-          <hr />
-
-          <p>
-            <em>Were you at the Tech Fest? Share your experience in the comments below. Let&apos;s keep the conversation going!</em>
-          </p>
-        </article>
+        <article 
+          className="blog-article-body flex-1 min-w-0 pb-12"
+          dangerouslySetInnerHTML={{ __html: post.content || "<p>No content available.</p>" }}
+        />
 
         {/* Sidebar — Desktop only */}
         <aside className="hidden lg:flex flex-col gap-4 w-[260px] shrink-0 sticky top-[80px] max-h-[calc(100vh-96px)] overflow-y-auto">

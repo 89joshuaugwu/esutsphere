@@ -27,9 +27,18 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
   useEffect(() => {
     async function loadDoc() {
       try {
-        const snap = await getDoc(doc(db, "documents", unwrappedParams.docId));
+        const { updateDoc, increment } = await import("firebase/firestore");
+        const docRef = doc(db, "documents", unwrappedParams.docId);
+        const snap = await getDoc(docRef);
+        
         if (snap.exists()) {
           setDocument({ id: snap.id, ...snap.data() } as LibraryDocument);
+          
+          try {
+            await updateDoc(docRef, { viewCount: increment(1) });
+          } catch (e) {
+            // ignore if permission denied
+          }
         }
       } catch (err) {
         console.error("Failed to fetch doc:", err);
