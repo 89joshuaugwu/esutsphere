@@ -14,7 +14,10 @@ export async function POST(req: Request) {
     
     formData.append('upload_preset', uploadPreset);
 
-    const cloudinaryRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
+    const isRaw = (file as File).type.includes('pdf') || (file as File).type.includes('document') || (file as File).type.includes('msword') || (file as File).type.includes('presentation');
+    const resourceType = isRaw ? 'raw' : 'auto';
+
+    const cloudinaryRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`, {
       method: 'POST',
       body: formData,
     });
