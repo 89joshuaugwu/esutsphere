@@ -884,3 +884,34 @@ export default function DashboardPage() {
     </>
   );
 }
+
+function PushNotificationSetting() {
+  const { permission, requestPermissionAndGetToken } = require("@/hooks/useFCM").useFCM();
+  
+  const isEnabled = permission === 'granted';
+
+  return (
+    <div className="flex items-center justify-between py-3.5 border-b border-white/[0.04]">
+      <div className="flex-1 mr-4">
+        <p className="text-sm font-semibold text-text-primary mb-0.5">Push Notifications</p>
+        <p className="text-xs text-text-muted">Receive browser notifications for important activity</p>
+      </div>
+      <label className="relative w-12 h-[26px] shrink-0">
+        <input 
+          type="checkbox" 
+          checked={isEnabled}
+          onChange={async (e) => {
+            if (e.target.checked) {
+              await requestPermissionAndGetToken();
+            } else {
+              alert("To disable notifications, please change your browser site settings.");
+            }
+          }}
+          className="peer sr-only"
+        />
+        <div className="absolute inset-0 bg-white/10 rounded-full transition-colors peer-checked:bg-brand"></div>
+        <div className="absolute left-[3px] top-[3px] w-5 h-5 bg-white rounded-full shadow-md transition-transform peer-checked:translate-x-[22px]"></div>
+      </label>
+    </div>
+  );
+}
