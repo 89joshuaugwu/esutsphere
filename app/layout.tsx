@@ -25,6 +25,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://esutsphere.vercel.app"),
   title: {
     template: "%s | ESUTSphere",
     default: "ESUTSphere - The Academic Hub for ESUT",
@@ -52,6 +53,9 @@ export const metadata: Metadata = {
     title: "ESUTSphere",
     description: "The Academic Hub for ESUT Students",
     images: ["/logo.png"],
+  },
+  verification: {
+    google: "F3WW92_FNlQviz77sKTnTL-EnbLbWuh0P1snZC5e72o",
   },
 };
 
