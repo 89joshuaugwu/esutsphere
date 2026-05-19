@@ -329,7 +329,7 @@ export default function DashboardPage() {
       {activeTab === "settings" && (
         <div style={{ animation: "card-enter 0.4s both" }}>
           {/* Settings sub-tabs */}
-          <div className="flex gap-1 mb-8 bg-white/[0.03] border border-white/[0.07] rounded-xl p-1 w-fit">
+          <div className="flex gap-1 mb-8 bg-white/[0.03] border border-white/[0.07] rounded-xl p-1 w-full md:w-fit overflow-x-auto no-scrollbar whitespace-nowrap">
             {([
               { id: "profile" as SettingsTab, label: "Profile", icon: User },
               { id: "account" as SettingsTab, label: "Account", icon: Lock },
@@ -670,72 +670,7 @@ export default function DashboardPage() {
                   </div>
                 </div>
 
-                {/* ── ADMIN NOTIFICATION EMAILS ── */}
-                {user?.role === "super_admin" && (
-                  <div className="bg-[rgba(18,18,32,0.7)] border border-white/[0.07] rounded-2xl overflow-hidden">
-                    <div className="px-[22px] py-[18px] border-b border-white/[0.06] flex items-center gap-2.5">
-                      <Mail className="w-[18px] h-[18px] text-brand-light" />
-                      <span className="text-[15px] font-bold text-text-primary">Admin Notification Emails</span>
-                    </div>
-                    <div className="p-[22px] space-y-3">
-                      <p className="text-[13px] text-text-muted leading-5">Add extra email addresses to receive admin notifications (approvals, reports, etc.)</p>
-                      
-                      {/* Existing emails */}
-                      <div className="space-y-2">
-                        {/* Primary email — always included, can't remove */}
-                        <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-brand/[0.06] border border-brand/20">
-                          <Mail className="w-3.5 h-3.5 text-brand-light shrink-0" />
-                          <span className="text-[13px] text-text-primary flex-1 truncate">{user.email}</span>
-                          <span className="text-[10px] font-bold text-brand-light bg-brand/10 px-2 py-0.5 rounded-full">PRIMARY</span>
-                        </div>
-                        {adminEmails.map((em, i) => (
-                          <div key={i} className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
-                            <Mail className="w-3.5 h-3.5 text-text-muted shrink-0" />
-                            <span className="text-[13px] text-text-secondary flex-1 truncate">{em}</span>
-                            <button
-                              onClick={async () => {
-                                try {
-                                  await updateDoc(doc(db, "users", user.uid), { notificationEmails: arrayRemove(em) });
-                                  setAdminEmails(prev => prev.filter(e => e !== em));
-                                  toast.success("Email removed");
-                                } catch { toast.error("Failed to remove email"); }
-                              }}
-                              className="w-6 h-6 rounded-md flex items-center justify-center text-text-disabled hover:text-error hover:bg-error/10 transition-all"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
 
-                      {/* Add new email */}
-                      <div className="flex gap-2">
-                        <input
-                          type="email"
-                          value={newAdminEmail}
-                          onChange={(e) => setNewAdminEmail(e.target.value)}
-                          placeholder="admin@email.com"
-                          className="flex-1 h-10 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm px-3.5 outline-hidden focus:border-brand transition-all placeholder:text-text-disabled"
-                        />
-                        <button
-                          onClick={async () => {
-                            if (!newAdminEmail || !newAdminEmail.includes("@")) return;
-                            try {
-                              await updateDoc(doc(db, "users", user.uid), { notificationEmails: arrayUnion(newAdminEmail) });
-                              setAdminEmails(prev => [...prev, newAdminEmail]);
-                              setNewAdminEmail("");
-                              toast.success("Email added");
-                            } catch { toast.error("Failed to add email"); }
-                          }}
-                          disabled={!newAdminEmail || !newAdminEmail.includes("@")}
-                          className="h-10 px-4 rounded-[10px] bg-brand/[0.14] border border-brand/30 text-brand-light text-[13px] font-semibold hover:bg-brand/[0.24] transition-all disabled:opacity-40 flex items-center gap-1.5"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Add
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 

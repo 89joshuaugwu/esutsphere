@@ -4,8 +4,13 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { MapPin, Calendar, MessageCircle, Camera, Upload, PenLine, Heart, Download, Eye, FileText, LogIn, UserPlus, Loader2, UserX, Hash, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { getUserByUsername } from "@/lib/firestore";
-import type { User } from "@/types";
+import { getUserByUsername, toggleFollow, isFollowing } from "@/lib/firestore";
+import type { User, FeedPostData, Document as LibraryDocument } from "@/types";
+import { db } from "@/lib/firebase";
+import { collection, query, where, getDocs, orderBy, limit } from "firebase/firestore";
+import FeedPost from "@/components/feed/FeedPost";
+import DocumentCard from "@/components/library/DocumentCard";
+import toast from "react-hot-toast";
 
 const BADGE_DATA: Record<string, { emoji: string; name: string; desc: string; color: string; rgb: string }> = {
   top_contributor: { emoji: "🏆", name: "Top Contributor", desc: "Uploaded 50+ documents", color: "#F59E0B", rgb: "245,158,11" },
@@ -26,6 +31,14 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const [notFound, setNotFound] = useState(false);
   const [viewerImage, setViewerImage] = useState<string | null>(null);
 
+  // Data states
+  const [isFollowingUser, setIsFollowingUser] = useState(false);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [feeds, setFeeds] = useState<FeedPostData[]>([]);
+  const [uploads, setUploads] = useState<LibraryDocument[]>([]);
+  const [posts, setPosts] = useState<any[]>([]);
+  const [dataLoading, setDataLoading] = useState(false);
+
   useEffect(() => {
     async function fetchProfile() {
       setLoading(true);
@@ -45,6 +58,61 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     }
     if (username) fetchProfile();
   }, [username]);
+
+  // Check follow status when profile loads
+  useEffect(() => {
+    if (user && profile) {
+      isFollowing(user.uid, profile.uid).then(setIsFollowingUser);
+    }
+  }, [user, profile]);
+
+  // Fetch tab data
+  useEffect(() => {
+    if (!profile) return;
+    
+    async function fetchData() {
+      setDataLoading(true);
+      try {
+        if (activeTab === "feeds" && feeds.length === 0) {
+          const q = query(collection(db, "feed"), where("authorId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
+          const snap = await getDocs(q);
+          setFeeds(snap.docs.map(d => ({ id: d.id, ...d.data() } as FeedPostData)));
+        } else if (activeTab === "uploads" && uploads.length === 0) {
+          const q = query(collection(db, "documents"), where("uploaderId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
+          const snap = await getDocs(q);
+          setUploads(snap.docs.map(d => ({ id: d.id, ...d.data() } as LibraryDocument)));
+        } else if (activeTab === "posts" && posts.length === 0) {
+          const q = query(collection(db, "posts"), where("authorId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
+          const snap = await getDocs(q);
+          setPosts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        }
+      } catch (err) {
+        console.error("Failed to load tab data:", err);
+      } finally {
+        setDataLoading(false);
+      }
+    }
+    fetchData();
+  }, [activeTab, profile]);
+
+  const handleFollow = async () => {
+    if (!user || !profile) return;
+    setFollowLoading(true);
+    try {
+      const currentlyFollowing = await isFollowing(user.uid, profile.uid);
+      await toggleFollow(user.uid, profile.uid);
+      setIsFollowingUser(!currentlyFollowing);
+      setProfile(prev => prev ? { 
+        ...prev, 
+        followersCount: (prev.followersCount || 0) + (currentlyFollowing ? -1 : 1) 
+      } : prev);
+      toast.success(currentlyFollowing ? "Unfollowed user" : "Following user!");
+    } catch (err) {
+      toast.error("Failed to update follow status");
+    } finally {
+      setFollowLoading(false);
+    }
+  };
 
   // ── Auth gate: unauthenticated users cannot view profiles ──
   if (!isLoggedIn) {
@@ -153,8 +221,16 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             </Link>
           ) : (
             <>
-              <button className="h-[38px] px-5 rounded-full bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-sm font-bold border-none shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:scale-[1.04] hover:shadow-[0_8px_24px_rgba(124,58,237,0.55)] transition-all">
-                Follow
+              <button 
+                onClick={handleFollow}
+                disabled={followLoading}
+                className={`h-[38px] px-5 rounded-full text-sm font-bold border-none transition-all disabled:opacity-50 ${
+                  isFollowingUser 
+                    ? "bg-white/[0.08] text-text-primary hover:bg-white/[0.12]" 
+                    : "bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:scale-[1.04] hover:shadow-[0_8px_24px_rgba(124,58,237,0.55)]"
+                }`}
+              >
+                {followLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : (isFollowingUser ? "Following" : "Follow")}
               </button>
             </>
           )}
@@ -217,7 +293,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       </div>
 
       {/* ── Stats Row ──────────────────────────────────── */}
-      <div className="flex items-center border-t border-b border-white/[0.06] bg-[rgba(15,15,26,0.4)]">
+      <div className="grid grid-cols-2 sm:flex sm:items-center border-t border-b border-white/[0.06] bg-[rgba(15,15,26,0.4)]">
         {[
           { label: "Followers", value: profile.followersCount || 0 },
           { label: "Following", value: profile.followingCount || 0 },
@@ -226,7 +302,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         ].map((s, i, arr) => (
           <div
             key={s.label}
-            className={`flex-1 text-center py-5 px-4 cursor-pointer hover:bg-white/[0.03] rounded-[10px] transition-colors ${i < arr.length - 1 ? "border-r border-white/[0.06]" : ""}`}
+            className={`flex-1 text-center py-5 px-4 cursor-pointer hover:bg-white/[0.03] transition-colors ${i % 2 === 0 ? "border-r border-white/[0.06]" : ""} sm:border-r ${i < arr.length - 1 ? "sm:border-white/[0.06]" : "sm:border-transparent"} ${i < 2 ? "border-b border-white/[0.06] sm:border-b-0" : ""}`}
           >
             <span className={`font-display text-[22px] md:text-[26px] block mb-1 ${s.isPoints ? "bg-[linear-gradient(135deg,#A855F7,#06B6D4)] bg-clip-text text-transparent" : "text-text-primary"}`}>
               {s.value}
@@ -288,37 +364,88 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       {/* ── Tab Content ──────────────────────────────────── */}
       <div className="px-6 md:px-10 py-8">
         {activeTab === "feeds" && (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <Hash className="w-14 h-14 text-white/[0.08] mb-3" />
-            <p className="text-text-muted mb-4">No feeds yet.</p>
-            {isOwner && (
-              <Link href="/feed" className="flex items-center gap-2 bg-brand text-white text-sm font-semibold px-5 py-2.5 rounded-[10px] hover:bg-brand-light transition-colors">
-                <PenLine className="w-4 h-4" /> Post a feed
-              </Link>
+          <div className="space-y-4">
+            {dataLoading && feeds.length === 0 ? (
+              <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-brand" /></div>
+            ) : feeds.length > 0 ? (
+              feeds.map((post) => <FeedPost key={post.id} post={post} />)
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <Hash className="w-14 h-14 text-white/[0.08] mb-3" />
+                <p className="text-text-muted mb-4">No feeds yet.</p>
+                {isOwner && (
+                  <Link href="/feed" className="flex items-center gap-2 bg-brand text-white text-sm font-semibold px-5 py-2.5 rounded-[10px] hover:bg-brand-light transition-colors">
+                    <PenLine className="w-4 h-4" /> Post a feed
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         )}
 
         {activeTab === "uploads" && (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <Upload className="w-14 h-14 text-white/[0.08] mb-3" />
-            <p className="text-text-muted mb-4">No documents uploaded yet.</p>
-            {isOwner && (
-              <Link href="/library" className="flex items-center gap-2 bg-brand text-white text-sm font-semibold px-5 py-2.5 rounded-[10px] hover:bg-brand-light transition-colors">
-                <Upload className="w-4 h-4" /> Upload your first document
-              </Link>
+          <div className="space-y-4">
+            {dataLoading && uploads.length === 0 ? (
+              <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-brand" /></div>
+            ) : uploads.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {uploads.map((doc) => <DocumentCard key={doc.id} doc={doc} />)}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <Upload className="w-14 h-14 text-white/[0.08] mb-3" />
+                <p className="text-text-muted mb-4">No documents uploaded yet.</p>
+                {isOwner && (
+                  <Link href="/library" className="flex items-center gap-2 bg-brand text-white text-sm font-semibold px-5 py-2.5 rounded-[10px] hover:bg-brand-light transition-colors">
+                    <Upload className="w-4 h-4" /> Upload your first document
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         )}
 
         {activeTab === "posts" && (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <PenLine className="w-14 h-14 text-white/[0.08] mb-3" />
-            <p className="text-text-muted mb-4">No blog posts yet.</p>
-            {isOwner && (
-              <Link href="/blog/write" className="flex items-center gap-2 bg-brand text-white text-sm font-semibold px-5 py-2.5 rounded-[10px] hover:bg-brand-light transition-colors">
-                <PenLine className="w-4 h-4" /> Write your first post
-              </Link>
+          <div className="space-y-4">
+            {dataLoading && posts.length === 0 ? (
+              <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-brand" /></div>
+            ) : posts.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {posts.map((post) => (
+                  <Link
+                    key={post.id}
+                    href={`/blog/${post.slug}`}
+                    className="group bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-2xl overflow-hidden transition-all hover:border-white/[0.14] hover:-translate-y-[2px] flex flex-col"
+                  >
+                    <div className="h-[140px] overflow-hidden">
+                      {post.coverImage ? (
+                        <img src={post.coverImage} alt={post.title} className="w-full h-full object-cover transition-transform group-hover:scale-[1.04]" />
+                      ) : (
+                        <div className="h-full bg-brand/10 flex items-center justify-center text-3xl opacity-60">📝</div>
+                      )}
+                    </div>
+                    <div className="p-4 flex-1 flex flex-col">
+                      <h3 className="font-display text-base text-text-primary leading-[1.3] line-clamp-2 group-hover:text-brand-light transition-colors mb-2">
+                        {post.title}
+                      </h3>
+                      <div className="flex items-center gap-3 text-xs text-text-disabled mt-auto">
+                        <span className="flex items-center gap-1"><Heart className="w-3.5 h-3.5" /> {post.likesCount || 0}</span>
+                        <span className="flex items-center gap-1"><MessageCircle className="w-3.5 h-3.5" /> {post.commentsCount || 0}</span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <PenLine className="w-14 h-14 text-white/[0.08] mb-3" />
+                <p className="text-text-muted mb-4">No blog posts yet.</p>
+                {isOwner && (
+                  <Link href="/blog/write" className="flex items-center gap-2 bg-brand text-white text-sm font-semibold px-5 py-2.5 rounded-[10px] hover:bg-brand-light transition-colors">
+                    <PenLine className="w-4 h-4" /> Write your first post
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         )}

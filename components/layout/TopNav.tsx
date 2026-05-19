@@ -79,7 +79,7 @@ export default function TopNav() {
         {/* Admin Link (Mobile Only) */}
         {(user?.role === 'super_admin' || user?.role === 'class_admin') && (
           <Link
-            href="/admin"
+            href={user.role === 'class_admin' ? '/class-admin' : '/admin'}
             className="md:hidden relative w-[38px] h-[38px] rounded-[9px] flex items-center justify-center text-text-muted hover:bg-white/[0.06] hover:text-text-primary transition-all border border-transparent hover:border-white/[0.08]"
           >
             <Shield className="w-[18px] h-[18px] text-brand-light" />

@@ -19,6 +19,9 @@ export default function AdminSettingsPage() {
   const [testingEmail, setTestingEmail] = useState(false);
   const [maintenanceConfirm, setMaintenanceConfirm] = useState(false);
   const [adminNotificationEmails, setAdminNotificationEmails] = useState("");
+  const [advertImage, setAdvertImage] = useState("");
+  const [advertLink, setAdvertLink] = useState("");
+  const [showAdvert, setShowAdvert] = useState(false);
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "settings", "global"), (docSnap) => {
@@ -28,7 +31,11 @@ export default function AdminSettingsPage() {
         setRegistrationOpen(data.registrationOpen ?? true);
         setAutoApproval(data.autoApproval ?? false);
         setAnnouncement(data.announcement ?? "");
+        setShowAnnouncement(!!data.announcement);
         setAdminNotificationEmails(data.adminNotificationEmails ?? "");
+        setAdvertImage(data.advertImage ?? "");
+        setAdvertLink(data.advertLink ?? "");
+        setShowAdvert(data.showAdvert ?? false);
       }
     });
     return () => unsub();
@@ -213,6 +220,43 @@ export default function AdminSettingsPage() {
           </div>
         </div>
 
+        {/* Custom Advert Banner */}
+        <div className="rounded-2xl overflow-hidden" style={{ background: "rgba(15,15,26,0.8)", border: "1px solid rgba(255,255,255,0.07)" }}>
+          <div className="px-[22px] py-[18px] text-[15px] font-bold text-text-primary flex items-center justify-between" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+            Custom Advert Banner
+            <Toggle on={showAdvert} onToggle={() => {
+              const newVal = !showAdvert;
+              setShowAdvert(newVal);
+              updateSetting("showAdvert", newVal);
+              toast.success(newVal ? "Advert broadcasted" : "Advert hidden");
+            }} />
+          </div>
+          <div className="p-[22px] space-y-4">
+            <div>
+              <label className="text-[13px] text-text-muted mb-1.5 block">Advert Image URL</label>
+              <input
+                type="text"
+                value={advertImage}
+                onChange={(e) => setAdvertImage(e.target.value)}
+                onBlur={() => updateSetting("advertImage", advertImage)}
+                placeholder="https://example.com/banner.png"
+                className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+              />
+            </div>
+            <div>
+              <label className="text-[13px] text-text-muted mb-1.5 block">Advert Destination Link</label>
+              <input
+                type="text"
+                value={advertLink}
+                onChange={(e) => setAdvertLink(e.target.value)}
+                onBlur={() => updateSetting("advertLink", advertLink)}
+                placeholder="https://example.com/promo"
+                className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Communications Configuration */}
         <div className="rounded-2xl overflow-hidden" style={{ background: "rgba(15,15,26,0.8)", border: "1px solid rgba(255,255,255,0.07)" }}>
           <div className="px-[22px] py-[18px] text-[15px] font-bold text-text-primary" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
@@ -248,7 +292,22 @@ export default function AdminSettingsPage() {
               </div>
               <button
                 onClick={async () => {
-                   toast.success("Push notification test dispatched to active devices.");
+                   if (!admin?.uid) return;
+                   try {
+                     const res = await fetch("/api/notifications/send", {
+                       method: "POST",
+                       headers: { "Content-Type": "application/json" },
+                       body: JSON.stringify({
+                         type: "admin_announcement",
+                         recipientId: admin.uid,
+                         message: "This is a test push notification from your admin settings!"
+                       }),
+                     });
+                     if (!res.ok) throw new Error("Failed to send");
+                     toast.success("Push notification test dispatched to your devices.");
+                   } catch (err) {
+                     toast.error("Test push failed");
+                   }
                 }}
                 className="h-8 px-3 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 transition-all bg-brand/10 border border-brand/20 text-brand-light hover:bg-brand/[0.18]"
               >

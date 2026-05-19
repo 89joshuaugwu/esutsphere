@@ -13,6 +13,7 @@ import {
   Share2,
   Bookmark,
   MoreHorizontal,
+  X,
 } from 'lucide-react';
 import type { FeedPostData, ReactionType } from '@/types';
 import { useAuth } from '@/hooks/useAuth';
@@ -241,12 +242,24 @@ export default function FeedPost({ post }: FeedPostProps) {
     return `${Math.floor(diff / 86400)}d ago`;
   };
 
+  const renderContentWithMentions = (text: string) => {
+    if (!text) return null;
+    const parts = text.split(/(@\w+)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith('@')) {
+        const username = part.slice(1);
+        return <Link onClick={(e) => e.stopPropagation()} key={i} href={`/profile/${username}`} className="text-brand-light hover:underline font-medium">{part}</Link>;
+      }
+      return <span key={i}>{part}</span>;
+    });
+  };
+
   return (
     <motion.article
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className="bg-[rgba(20,20,38,0.7)] border border-white/[0.07] rounded-2xl p-[14px_14px] md:p-[18px_20px] mb-3 transition-[border-color] duration-200 hover:border-white/[0.11] overflow-hidden"
+      className="relative hover:z-20 bg-[rgba(20,20,38,0.7)] border border-white/[0.07] rounded-2xl p-[14px_14px] md:p-[18px_20px] mb-3 transition-[border-color,z-index] duration-200 hover:border-white/[0.11]"
     >
       {/* Post Header */}
       <div className="flex items-start justify-between mb-3">
@@ -315,10 +328,9 @@ export default function FeedPost({ post }: FeedPostProps) {
 
       {/* Post Body */}
       <div className="mb-3">
-        <p className={`text-sm text-text-secondary leading-[22px] ${!showFullContent && isTruncatable ? 'line-clamp-4' : ''}`}>
-          {displayContent}
-        </p>
-        {isTruncatable && !showFullContent && (
+        <div className="text-[14.5px] md:text-[15.5px] leading-[1.6] text-text-secondary whitespace-pre-wrap font-medium">
+          {renderContentWithMentions(showFullContent ? post.content : displayContent)}
+          {isTruncatable && !showFullContent && (
           <button
             onClick={() => setShowFullContent(true)}
             className="text-[13px] font-semibold text-brand mt-1 hover:text-brand-light transition-colors"
@@ -326,6 +338,7 @@ export default function FeedPost({ post }: FeedPostProps) {
             Read more
           </button>
         )}
+        </div>
       </div>
 
       {/* Cover Image */}
@@ -432,124 +445,147 @@ export default function FeedPost({ post }: FeedPostProps) {
         </button>
       </div>
 
-      {/* Comments Section */}
+      {/* Comments Modal Section */}
       {showComments && (
-        <div className="mt-4 pt-4 border-t border-white/[0.05]">
-          {/* Comment Form */}
-          <form onSubmit={handleCommentSubmit} className="flex flex-col gap-2 mb-4">
-            {replyingTo && (
-              <div className="flex items-center justify-between bg-white/[0.04] px-3 py-1.5 rounded-lg text-[12px] text-text-secondary w-full max-w-full">
-                <span>Replying to <strong className="text-brand-light">@{replyingTo.name}</strong></span>
-                <button type="button" onClick={() => setReplyingTo(null)} className="text-text-muted hover:text-white">&times;</button>
-              </div>
-            )}
-            <div className="flex gap-3">
-              <div className="w-8 h-8 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5">
-                {user?.profilePicture ? (
-                  <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-xs font-bold text-text-muted">
-                    {user?.displayName?.[0]?.toUpperCase() || '?'}
-                  </div>
-                )}
-              </div>
-              <div className="flex-1 flex items-end gap-2 bg-white/[0.03] border border-white/[0.08] rounded-xl p-2 focus-within:border-brand/50 transition-colors">
-                <textarea
-                  value={newComment}
-                  onChange={e => setNewComment(e.target.value)}
-                  placeholder={replyingTo ? "Write a reply..." : "Write a comment..."}
-                  className="w-full bg-transparent text-[13px] text-text-primary placeholder:text-text-disabled resize-none max-h-32 min-h-[20px] outline-none"
-                  rows={1}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleCommentSubmit(e);
-                    }
-                  }}
-                />
-                <button 
-                  type="submit" 
-                  disabled={!newComment.trim() || isSubmittingComment}
-                  className="text-brand-light font-semibold text-[13px] px-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Post
-                </button>
-              </div>
+        <div className="fixed inset-0 z-[100] flex justify-center items-end sm:items-center bg-black/60" style={{ backdropFilter: "blur(4px)" }} onClick={() => setShowComments(false)}>
+          <motion.div
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ type: "spring", damping: 25, stiffness: 200 }}
+            className="bg-[#16162A] w-full sm:w-[500px] h-[85vh] sm:h-[600px] sm:max-h-[90vh] rounded-t-[20px] sm:rounded-[20px] flex flex-col shadow-2xl border border-white/10"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
+              <h3 className="font-bold text-text-primary text-[16px]">Comments</h3>
+              <button onClick={() => setShowComments(false)} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
+                <X className="w-5 h-5 text-text-primary" />
+              </button>
             </div>
-          </form>
-
-          {/* Comments List */}
-          <div className="space-y-4 max-h-[400px] overflow-y-auto no-scrollbar pr-1">
-            {comments.filter(c => !c.parentId).map(comment => (
-              <div key={comment.id} className="flex gap-3">
-                <Link href={`/profile/${comment.authorUsername}`} className="w-7 h-7 rounded-full bg-bg-surface-3 overflow-hidden shrink-0">
-                  {comment.authorAvatar ? (
-                    <img src={comment.authorAvatar} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-text-muted">
-                      {comment.authorName?.[0]?.toUpperCase()}
+            
+            {/* Comments List */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+              {comments.filter(c => !c.parentId).map(comment => (
+                <div key={comment.id} className="flex gap-3">
+                  <Link href={`/profile/${comment.authorUsername}`} className="w-8 h-8 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 border border-white/10">
+                    {comment.authorAvatar ? (
+                      <img src={comment.authorAvatar} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-text-muted">
+                        {comment.authorName?.[0]?.toUpperCase()}
+                      </div>
+                    )}
+                  </Link>
+                  <div className="flex-1">
+                    <div className="bg-white/[0.04] border border-white/[0.06] rounded-tr-[14px] rounded-b-[14px] p-3">
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <Link href={`/profile/${comment.authorUsername}`} className="text-[13px] font-bold text-text-primary hover:text-brand-light transition-colors">
+                          {comment.authorName}
+                        </Link>
+                        <span className="text-[11px] text-text-disabled font-medium">{formatTime(comment.createdAt)}</span>
+                      </div>
+                      <p className="text-[14px] text-text-secondary leading-[1.5] whitespace-pre-wrap">{renderContentWithMentions(comment.content)}</p>
                     </div>
-                  )}
-                </Link>
-                <div className="flex-1">
-                  <div className="bg-white/[0.02] border border-white/[0.04] rounded-tr-xl rounded-b-xl p-2.5">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <Link href={`/profile/${comment.authorUsername}`} className="text-[12px] font-bold text-text-secondary hover:text-brand-light transition-colors">
-                        {comment.authorName}
-                      </Link>
-                      <span className="text-[10px] text-text-disabled">{formatTime(comment.createdAt)}</span>
+                    <div className="mt-1.5 ml-2">
+                      <button 
+                        onClick={() => setReplyingTo({ id: comment.id, name: comment.authorUsername })}
+                        className="text-[12px] font-bold text-text-muted hover:text-text-primary transition-colors"
+                      >
+                        Reply
+                      </button>
                     </div>
-                    <p className="text-[13px] text-text-secondary leading-snug whitespace-pre-wrap">{comment.content}</p>
-                  </div>
-                  <div className="mt-1 ml-2">
-                    <button 
-                      onClick={() => setReplyingTo({ id: comment.id, name: comment.authorUsername })}
-                      className="text-[11px] font-semibold text-text-muted hover:text-text-primary transition-colors"
-                    >
-                      Reply
-                    </button>
-                  </div>
-                  
-                  {/* Nested Replies */}
-                  {comments.filter(c => c.parentId === comment.id).reverse().map(reply => (
-                    <div key={reply.id} className="flex gap-2.5 mt-3">
-                      <Link href={`/profile/${reply.authorUsername}`} className="w-6 h-6 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5">
-                        {reply.authorAvatar ? (
-                          <img src={reply.authorAvatar} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-text-muted">
-                            {reply.authorName?.[0]?.toUpperCase()}
+                    
+                    {/* Nested Replies */}
+                    {comments.filter(c => c.parentId === comment.id).reverse().map(reply => (
+                      <div key={reply.id} className="flex gap-2.5 mt-3">
+                        <Link href={`/profile/${reply.authorUsername}`} className="w-6 h-6 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5 border border-white/10">
+                          {reply.authorAvatar ? (
+                            <img src={reply.authorAvatar} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-text-muted">
+                              {reply.authorName?.[0]?.toUpperCase()}
+                            </div>
+                          )}
+                        </Link>
+                        <div className="flex-1">
+                          <div className="bg-white/[0.03] border border-white/[0.05] rounded-tr-[12px] rounded-b-[12px] p-2.5">
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <Link href={`/profile/${reply.authorUsername}`} className="text-[12px] font-bold text-text-primary hover:text-brand-light transition-colors">
+                                {reply.authorName}
+                              </Link>
+                              <span className="text-[10px] text-text-disabled font-medium">{formatTime(reply.createdAt)}</span>
+                            </div>
+                            <p className="text-[13px] text-text-secondary leading-[1.5] whitespace-pre-wrap">{renderContentWithMentions(reply.content)}</p>
                           </div>
-                        )}
-                      </Link>
-                      <div className="flex-1">
-                        <div className="bg-white/[0.02] border border-white/[0.04] rounded-tr-xl rounded-b-xl p-2">
-                          <div className="flex items-center gap-1.5 mb-1">
-                            <Link href={`/profile/${reply.authorUsername}`} className="text-[11px] font-bold text-text-secondary hover:text-brand-light transition-colors">
-                              {reply.authorName}
-                            </Link>
-                            <span className="text-[9px] text-text-disabled">{formatTime(reply.createdAt)}</span>
+                          <div className="mt-1.5 ml-2">
+                            <button 
+                              onClick={() => setReplyingTo({ id: comment.id, name: reply.authorUsername })}
+                              className="text-[11px] font-bold text-text-muted hover:text-text-primary transition-colors"
+                            >
+                              Reply
+                            </button>
                           </div>
-                          <p className="text-[12.5px] text-text-secondary leading-snug whitespace-pre-wrap">{reply.content}</p>
-                        </div>
-                        <div className="mt-1 ml-2">
-                          <button 
-                            onClick={() => setReplyingTo({ id: comment.id, name: reply.authorUsername })}
-                            className="text-[10px] font-semibold text-text-muted hover:text-text-primary transition-colors"
-                          >
-                            Reply
-                          </button>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
-            {comments.length === 0 && (
-              <p className="text-center text-text-disabled text-[13px] py-2">No comments yet. Be the first!</p>
-            )}
-          </div>
+              ))}
+              {comments.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full text-center py-10">
+                  <div className="w-12 h-12 rounded-full bg-white/[0.02] flex items-center justify-center text-xl mb-3 border border-white/[0.05]">💬</div>
+                  <p className="text-text-primary font-semibold text-[15px] mb-1">No comments yet</p>
+                  <p className="text-text-disabled text-[13px]">Start the conversation!</p>
+                </div>
+              )}
+            </div>
+
+            {/* Comment Form */}
+            <div className="p-4 border-t border-white/10 bg-[#16162A] shrink-0">
+              <form onSubmit={handleCommentSubmit} className="flex flex-col gap-2">
+                {replyingTo && (
+                  <div className="flex items-center justify-between bg-brand/10 border border-brand/20 px-3 py-1.5 rounded-lg text-[12px] text-brand-light font-medium w-full max-w-full animate-in fade-in zoom-in duration-200">
+                    <span>Replying to <strong className="font-bold">@{replyingTo.name}</strong></span>
+                    <button type="button" onClick={() => setReplyingTo(null)} className="hover:text-white transition-colors">&times;</button>
+                  </div>
+                )}
+                <div className="flex gap-3">
+                  <div className="w-9 h-9 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 border border-white/10">
+                    {user?.profilePicture ? (
+                      <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[13px] font-bold text-text-muted">
+                        {user?.displayName?.[0]?.toUpperCase() || '?'}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 flex items-end gap-2 bg-white/[0.03] border border-white/[0.08] rounded-[14px] p-2 focus-within:border-brand/50 focus-within:bg-brand/[0.02] transition-colors">
+                    <textarea
+                      value={newComment}
+                      onChange={e => setNewComment(e.target.value)}
+                      placeholder={replyingTo ? "Write a reply..." : "Write a comment... (use @ to mention)"}
+                      className="w-full bg-transparent text-[14px] text-text-primary placeholder:text-text-disabled resize-none max-h-32 min-h-[22px] outline-none pt-0.5"
+                      rows={1}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleCommentSubmit(e);
+                        }
+                      }}
+                    />
+                    <button 
+                      type="submit" 
+                      disabled={!newComment.trim() || isSubmittingComment}
+                      className="text-white bg-brand hover:bg-brand-light font-bold text-[13px] px-3.5 py-1.5 rounded-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    >
+                      Post
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </motion.div>
         </div>
       )}
     </motion.article>

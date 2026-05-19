@@ -4,8 +4,9 @@ import Link from "next/link";
 import { ArrowLeft, Calendar, Clock, Eye, Heart, MessageCircle, Bookmark, Share2, Flame, Lightbulb, Laugh } from "lucide-react";
 import { POST_CATEGORIES } from "@/constants/departments";
 import { useAuth } from "@/hooks/useAuth";
+import { getUserByUid } from "@/lib/firestore";
 import toast from "react-hot-toast";
-import type { ReactionType } from "@/types";
+import type { User, ReactionType } from "@/types";
 
 const CATEGORY_COLORS: Record<string, string> = {
   campus_news: "bg-cyan/[0.12] text-cyan border-cyan/25",
@@ -37,6 +38,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   const [loading, setLoading] = useState(true);
   const [activeReaction, setActiveReaction] = useState<ReactionType | null>(null);
   const [isBookmarked, setIsBookmarked] = useState(false);
+  const [authorProfile, setAuthorProfile] = useState<User | null>(null);
   const [likesCount, setLikesCount] = useState(0);
   const [commentsCount, setCommentsCount] = useState(0);
   
@@ -62,6 +64,15 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           setLikesCount(postData.likesCount || 0);
           setCommentsCount(postData.commentsCount || 0);
           
+          if (postData.authorId) {
+            try {
+              const authorData = await getUserByUid(postData.authorId);
+              setAuthorProfile(authorData);
+            } catch (error) {
+              console.error("Failed to load author profile", error);
+            }
+          }
+
           // Increment view count
           try {
             await updateDoc(docSnap.ref, { viewCount: increment(1) });
@@ -209,6 +220,31 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     }
   };
 
+  const handleShare = async (platform?: 'whatsapp' | 'twitter') => {
+    const url = window.location.href;
+    const title = post?.title || "ESUTSphere Blog";
+    
+    if (platform === 'whatsapp') {
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(title + " " + url)}`, '_blank');
+      return;
+    }
+    if (platform === 'twitter') {
+      window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`, '_blank');
+      return;
+    }
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.success("Link copied to clipboard!");
+      }
+    } catch (e) {
+      toast.error("Failed to share link");
+    }
+  };
+
   const formatTime = (timestamp: any) => {
     if (!timestamp) return 'just now';
     const seconds = timestamp?.seconds;
@@ -218,6 +254,18 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
     return `${Math.floor(diff / 86400)}d ago`;
+  };
+
+  const renderContentWithMentions = (text: string) => {
+    if (!text) return null;
+    const parts = text.split(/(@\w+)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith('@')) {
+        const username = part.slice(1);
+        return <Link onClick={(e) => e.stopPropagation()} key={i} href={`/profile/${username}`} className="text-brand-light hover:underline font-medium">{part}</Link>;
+      }
+      return <span key={i}>{part}</span>;
+    });
   };
 
   if (loading) return <div className="py-20 text-center text-brand">Loading...</div>;
@@ -270,6 +318,26 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
             <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Eye className="w-3.5 h-3.5" /> {post.viewCount}</span>
             <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Heart className="w-3.5 h-3.5" /> {likesCount}</span>
             <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><MessageCircle className="w-3.5 h-3.5" /> {commentsCount}</span>
+            {user?.uid === post.authorId && (
+              <button
+                onClick={async () => {
+                  if (window.confirm("Are you sure you want to delete this post?")) {
+                    try {
+                      const { doc, deleteDoc } = await import("firebase/firestore");
+                      const { db } = await import("@/lib/firebase");
+                      await deleteDoc(doc(db, "posts", post.id));
+                      toast.success("Post deleted");
+                      window.location.href = "/blog";
+                    } catch (e) {
+                      toast.error("Failed to delete post");
+                    }
+                  }
+                }}
+                className="text-error hover:bg-error/10 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wide transition-colors border border-error/30 ml-2"
+              >
+                Delete
+              </button>
+            )}
           </div>
         </div>
 
@@ -300,11 +368,11 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
             <p className="text-xs text-text-muted mb-3">{post.authorDept}</p>
             <div className="flex justify-center gap-5 pt-3 border-t border-white/[0.06] mb-3.5">
               <div className="text-center">
-                <span className="font-display text-base text-text-primary block">12</span>
+                <span className="font-display text-base text-text-primary block">{authorProfile?.postsCount || authorProfile?.feedsCount || 0}</span>
                 <span className="text-[10px] text-text-disabled">Posts</span>
               </div>
               <div className="text-center">
-                <span className="font-display text-base text-text-primary block">245</span>
+                <span className="font-display text-base text-text-primary block">{authorProfile?.followersCount || 0}</span>
                 <span className="text-[10px] text-text-disabled">Followers</span>
               </div>
             </div>
@@ -320,13 +388,13 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           <div className="bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[14px] p-[18px]">
             <h4 className="text-[11px] font-bold text-text-disabled uppercase tracking-[0.8px] mb-3">Share</h4>
             <div className="grid grid-cols-2 gap-2">
-              <button className="h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(37,211,102,0.12)] hover:text-[#25D366] hover:border-[rgba(37,211,102,0.25)] transition-all">
+              <button onClick={() => handleShare('whatsapp')} className="h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(37,211,102,0.12)] hover:text-[#25D366] hover:border-[rgba(37,211,102,0.25)] transition-all">
                 WhatsApp
               </button>
-              <button className="h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(29,155,240,0.12)] hover:text-[#1D9BF0] hover:border-[rgba(29,155,240,0.25)] transition-all">
+              <button onClick={() => handleShare('twitter')} className="h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(29,155,240,0.12)] hover:text-[#1D9BF0] hover:border-[rgba(29,155,240,0.25)] transition-all">
                 Twitter/X
               </button>
-              <button className="col-span-2 h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-brand/[0.12] hover:text-brand-light hover:border-brand/25 transition-all">
+              <button onClick={() => handleShare()} className="col-span-2 h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-brand/[0.12] hover:text-brand-light hover:border-brand/25 transition-all">
                 <Share2 className="w-3 h-3" /> Copy Link
               </button>
             </div>
@@ -362,7 +430,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
             >
               <Bookmark className="w-4 h-4" fill={isBookmarked ? 'currentColor' : 'none'} />
             </button>
-            <button className="w-[38px] h-[38px] rounded-[9px] bg-white/[0.04] border border-white/[0.08] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all">
+            <button onClick={() => handleShare()} className="w-[38px] h-[38px] rounded-[9px] bg-white/[0.04] border border-white/[0.08] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all">
               <Share2 className="w-4 h-4" />
             </button>
           </div>
@@ -428,7 +496,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
                     <span className="text-xs text-text-disabled">@{c.authorUsername}</span>
                     <span className="text-[11px] text-text-disabled ml-auto">{formatTime(c.createdAt)}</span>
                   </div>
-                  <p className="text-sm text-text-secondary leading-[22px] whitespace-pre-wrap">{c.content}</p>
+                  <p className="text-sm text-text-secondary leading-[22px] whitespace-pre-wrap">{renderContentWithMentions(c.content)}</p>
                 </div>
               </div>
             ))}

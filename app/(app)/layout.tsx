@@ -1,4 +1,5 @@
 "use client";
+import { useState, useEffect } from "react";
 import TopNav from "@/components/layout/TopNav";
 import Sidebar from "@/components/layout/Sidebar";
 import BottomTabBar from "@/components/layout/BottomTabBar";
@@ -58,6 +59,9 @@ export default function AppLayout({
               </div>
             </div>
           )}
+
+          <GlobalAnnouncementBanner />
+          <GlobalAdvertBanner />
           <div className="px-3 md:px-7 lg:px-8 py-0">
             {children}
           </div>
@@ -70,7 +74,7 @@ export default function AppLayout({
 
 function FCMPermissionBanner() {
   const { permission, requestPermissionAndGetToken } = require("@/hooks/useFCM").useFCM();
-  const [dismissed, setDismissed] = require("react").useState(false);
+  const [dismissed, setDismissed] = useState(false);
 
   if (permission === 'granted' || permission === 'denied' || dismissed) {
     return null;
@@ -95,6 +99,98 @@ function FCMPermissionBanner() {
         >
           Enable
         </button>
+      </div>
+    </div>
+  );
+}
+
+function GlobalAnnouncementBanner() {
+  const [announcement, setAnnouncement] = useState("");
+  
+  useEffect(() => {
+    let unsub = () => {};
+    import("firebase/firestore").then(({ doc, onSnapshot }) => {
+      import("@/lib/firebase").then(({ db }) => {
+        unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
+          if (snap.exists()) {
+            setAnnouncement(snap.data().announcement || "");
+          }
+        });
+      });
+    });
+    return () => unsub();
+  }, []);
+
+  if (!announcement) return null;
+
+  return (
+    <div className="mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-3 rounded-xl bg-[rgba(124,58,237,0.1)] border border-[rgba(124,58,237,0.2)] flex items-center gap-3 relative overflow-hidden">
+      <div className="absolute top-0 left-0 bottom-0 w-1 bg-brand" />
+      <div className="w-8 h-8 rounded-full bg-brand/20 flex items-center justify-center shrink-0">
+        <span className="text-lg">📢</span>
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-[13px] font-bold text-text-primary">Announcement from Admin</p>
+        <p className="text-[12px] text-text-muted mt-0.5 whitespace-pre-wrap">{announcement}</p>
+      </div>
+    </div>
+  );
+}
+
+function GlobalAdvertBanner() {
+  const [advert, setAdvert] = useState<{ image: string; link: string; show: boolean } | null>(null);
+  const [dismissed, setDismissed] = useState(true); // default true to avoid hydration mismatch
+
+  useEffect(() => {
+    // Check localStorage
+    const lastDismissed = localStorage.getItem("esutsphere_advert_dismissed");
+    if (lastDismissed) {
+      const timeSinceDismissed = Date.now() - parseInt(lastDismissed, 10);
+      if (timeSinceDismissed < 6 * 60 * 60 * 1000) { // 6 hours
+        return;
+      }
+    }
+    setDismissed(false);
+
+    let unsub = () => {};
+    import("firebase/firestore").then(({ doc, onSnapshot }) => {
+      import("@/lib/firebase").then(({ db }) => {
+        unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            setAdvert({
+              image: data.advertImage || "",
+              link: data.advertLink || "",
+              show: data.showAdvert || false
+            });
+          }
+        });
+      });
+    });
+    return () => unsub();
+  }, []);
+
+  if (dismissed || !advert?.show || !advert?.image) return null;
+
+  const handleDismiss = () => {
+    localStorage.setItem("esutsphere_advert_dismissed", Date.now().toString());
+    setDismissed(true);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div 
+        className="relative bg-bg-surface w-full max-w-[500px] rounded-2xl overflow-hidden shadow-2xl border border-white/10 animate-in fade-in zoom-in duration-300"
+      >
+        <button 
+          onClick={handleDismiss}
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70 transition-colors z-10"
+        >
+          <span className="text-xl leading-none -mt-[2px]">&times;</span>
+        </button>
+        <a href={advert.link || "#"} target={advert.link ? "_blank" : "_self"} rel="noreferrer" className="block w-full cursor-pointer group" onClick={e => { if(!advert.link) e.preventDefault(); }}>
+          <img src={advert.image} alt="Advertisement" className="w-full h-auto object-cover max-h-[70vh] group-hover:scale-[1.02] transition-transform duration-500" />
+        </a>
       </div>
     </div>
   );

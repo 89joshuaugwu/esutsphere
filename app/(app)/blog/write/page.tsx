@@ -40,6 +40,7 @@ export default function WriteBlogPage() {
   const [linkUrl, setLinkUrl] = useState("");
   const coverRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const [, forceUpdate] = useState(0);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -50,6 +51,8 @@ export default function WriteBlogPage() {
       TLink.configure({ openOnClick: false }),
     ],
     content: "",
+    onUpdate: () => forceUpdate(n => n + 1),
+    onSelectionUpdate: () => forceUpdate(n => n + 1),
     editorProps: {
       attributes: {
         class: "prose prose-invert max-w-none focus:outline-hidden min-h-[400px] px-0 py-6 text-text-secondary text-[15px] leading-[26px]",
@@ -130,7 +133,8 @@ export default function WriteBlogPage() {
       const { collection, addDoc, Timestamp } = await import("firebase/firestore");
       const { db } = await import("@/lib/firebase");
       
-      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
+      const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
+      const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 8)}`;
       const excerptText = editor.state.doc.textContent.substring(0, 160) + "...";
 
       await addDoc(collection(db, "posts"), {

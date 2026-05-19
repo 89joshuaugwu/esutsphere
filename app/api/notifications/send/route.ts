@@ -149,9 +149,23 @@ async function sendPushNotification(
       .where("pushEnabled", "==", true)
       .get();
 
-    if (devicesSnap.empty) return;
+    let tokens: string[] = [];
 
-    const tokens = devicesSnap.docs.map((d) => d.data().fcmToken).filter(Boolean);
+    if (!devicesSnap.empty) {
+      tokens = devicesSnap.docs.map((d) => d.data().fcmToken).filter(Boolean);
+    }
+
+    // Fallback: check fcmTokens array on the user document
+    if (tokens.length === 0) {
+      const userDoc = await db.doc(`users/${uid}`).get();
+      if (userDoc.exists) {
+        const userTokens = userDoc.data()?.fcmTokens;
+        if (Array.isArray(userTokens)) {
+          tokens = userTokens;
+        }
+      }
+    }
+
     if (tokens.length === 0) return;
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://esutsphere.vercel.app";

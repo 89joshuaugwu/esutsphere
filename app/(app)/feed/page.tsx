@@ -318,6 +318,15 @@ export default function FeedPage() {
         </div>
       </div>
 
+      {/* Floating Action Button (FAB) */}
+      <button
+        onClick={() => setShowComposer(true)}
+        className="fixed bottom-[80px] md:bottom-8 right-5 md:right-8 z-[90] w-14 h-14 rounded-full bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white shadow-[0_8px_32px_rgba(124,58,237,0.5)] flex items-center justify-center hover:scale-[1.05] active:scale-95 transition-transform group"
+        title="Create Post"
+      >
+        <PenSquare className="w-6 h-6 group-hover:rotate-12 transition-transform" />
+      </button>
+
       {/* Feed Composer Modal */}
       <FeedComposer
         isOpen={showComposer}

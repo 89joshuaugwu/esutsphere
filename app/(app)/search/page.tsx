@@ -178,7 +178,7 @@ export default function SearchPage() {
                   {results.posts.map((p) => (
                     <Link
                       key={p.id}
-                      href={`/blog/${p.id}`}
+                      href={`/blog/${p.slug || p.id}`}
                       className="block p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] hover:border-pink-500/30 transition-all"
                     >
                       <h3 className="text-sm font-bold text-text-primary mb-1">{p.title || "Untitled Post"}</h3>
