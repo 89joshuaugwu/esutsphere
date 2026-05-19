@@ -57,26 +57,64 @@ export default function FeedPage() {
   const [showComposer, setShowComposer] = useState(false);
   const { user } = useAuth();
   const observerTarget = useRef<HTMLDivElement>(null);
+  const [followingIds, setFollowingIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+    async function loadFollowing() {
+      try {
+        const { collection, query, where, getDocs } = await import("firebase/firestore");
+        const q = query(collection(db, "follows"), where("followerId", "==", uid));
+        const snap = await getDocs(q);
+        setFollowingIds(snap.docs.map(doc => doc.data().followingId as string));
+      } catch (err) {
+        console.error("Failed to load following list:", err);
+      }
+    }
+    loadFollowing();
+  }, [user]);
 
   const fetchPosts = async (isLoadMore = false) => {
     try {
       const { collection, query, orderBy, limit, getDocs, startAfter } = await import("firebase/firestore");
-      let q = query(collection(db, "feed"), orderBy("createdAt", "desc"), limit(10));
+      // Fetch slightly more items per batch to allow for filtering
+      let q = query(collection(db, "feed"), orderBy("createdAt", "desc"), limit(30));
       
       if (isLoadMore && lastDoc) {
-        q = query(collection(db, "feed"), orderBy("createdAt", "desc"), startAfter(lastDoc), limit(10));
+        q = query(collection(db, "feed"), orderBy("createdAt", "desc"), startAfter(lastDoc), limit(30));
       }
 
       const snap = await getDocs(q);
-      const newPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as FeedPostData[];
+      const rawPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as FeedPostData[];
       
-      if (snap.docs.length < 10) setHasMore(false);
+      if (snap.docs.length < 30) setHasMore(false);
       if (snap.docs.length > 0) setLastDoc(snap.docs[snap.docs.length - 1]);
 
+      // 1. Enforce privacy controls & Apply Ranking
+      const { rankContent } = await import("@/lib/feed");
+      let processed = rankContent(rawPosts, user, followingIds);
+
+      // 2. Tab-specific filtering
+      if (activeTab === "following") {
+        processed = processed.filter(post => followingIds.includes(post.authorId));
+      } else if (activeTab === "department" && user?.department) {
+        processed = processed.filter(post => 
+          post.authorId === user.uid || 
+          post.allowedDepartments?.includes(user.department) || 
+          (!post.privacy && (post.category === "academic" || post.content.toLowerCase().includes(user.department.toLowerCase())))
+        );
+      }
+
+      const sliced = processed.slice(0, 10);
+
       if (isLoadMore) {
-        setPosts(prev => [...prev, ...newPosts]);
+        setPosts(prev => {
+          const ids = new Set(prev.map(p => p.id));
+          return [...prev, ...sliced.filter(p => !ids.has(p.id))];
+        });
       } else {
-        setPosts(newPosts);
+        setPosts(sliced);
       }
     } catch (err) {
       console.error("Error fetching posts:", err);

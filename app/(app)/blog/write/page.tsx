@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useMemo, useCallback } from "react";
+import { useState, useRef, useMemo, useCallback, useEffect, Suspense } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { db } from "@/lib/firebase";
 import PrivacySelector, { PrivacyType } from "@/components/common/PrivacySelector";
@@ -10,9 +10,9 @@ import TLink from "@tiptap/extension-link";
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code,
   Heading1, Heading2, Heading3, List, ListOrdered, Quote, Minus,
-  Link2, Image as ImageIcon, Undo2, Redo2, Upload, X, Save, Send, ChevronLeft,
+  Link2, Image as ImageIcon, Undo2, Redo2, Upload, X, Save, Send, ChevronLeft, Loader2,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -27,6 +27,14 @@ const CATEGORIES = [
 ];
 
 export default function WriteBlogPage() {
+  return (
+    <Suspense fallback={<div className="py-20 text-center text-brand">Loading editor...</div>}>
+      <WriteBlogPageContent />
+    </Suspense>
+  );
+}
+
+function WriteBlogPageContent() {
   const router = useRouter();
   const { user } = useAuth();
   const [title, setTitle] = useState("");
@@ -71,6 +79,62 @@ export default function WriteBlogPage() {
   }, [editor?.state.doc.textContent]);
 
   const readingTime = Math.max(1, Math.ceil(wordCount / 200));
+
+  const searchParams = useSearchParams();
+  const editId = searchParams.get("edit");
+  const [editPostId, setEditPostId] = useState<string | null>(null);
+  const [loadingPost, setLoadingPost] = useState(false);
+  const [originalSlug, setOriginalSlug] = useState("");
+
+  useEffect(() => {
+    if (editId) {
+      setEditPostId(editId);
+    }
+  }, [editId]);
+
+  useEffect(() => {
+    if (!editPostId || !editor || !user) return;
+    const uid = user.uid;
+    const userRole = user.role;
+    
+    async function loadPostData() {
+      setLoadingPost(true);
+      try {
+        const { doc, getDoc } = await import("firebase/firestore");
+        const docRef = doc(db, "posts", editPostId!);
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data.authorId !== uid && (userRole as string) !== "super_admin" && (userRole as string) !== "admin") {
+            toast.error("You don't have permission to edit this post.");
+            router.push("/blog");
+            return;
+          }
+          
+          setTitle(data.title || "");
+          setCategory(data.category || "");
+          setTags(data.tags || []);
+          setCoverImage(data.coverImage || "");
+          setPrivacy((data.privacy as any) || "public");
+          setAllowedDepartments(data.allowedDepartments || []);
+          setAllowedLevels(data.allowedLevels || []);
+          setOriginalSlug(data.slug || "");
+          
+          // Prepopulate editor content
+          editor?.commands.setContent(data.content || "");
+        } else {
+          toast.error("Post not found.");
+        }
+      } catch (err) {
+        console.error("Error loading post for editing:", err);
+        toast.error("Failed to load post data.");
+      } finally {
+        setLoadingPost(false);
+      }
+    }
+    loadPostData();
+  }, [editPostId, editor, user]);
+
 
   const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -119,9 +183,14 @@ export default function WriteBlogPage() {
     if (!editor || editor.isEmpty) return toast.error("Content cannot be empty.");
     if (!category) return toast.error("Please select a category.");
     if (!user) return toast.error("You must be logged in.");
+    
+    const uid = user.uid;
+    const authorName = user.displayName;
+    const authorUsername = user.username;
+    const authorAvatar = user.profilePicture || "";
 
     setIsPublishing(true);
-    let uploadedCoverUrl = "";
+    let uploadedCoverUrl = coverImage;
 
     try {
       if (coverFile) {
@@ -134,16 +203,15 @@ export default function WriteBlogPage() {
         uploadedCoverUrl = data.url;
       }
 
-      toast.loading("Publishing post...", { id: "blog-publish" });
-      const { collection, addDoc, Timestamp } = await import("firebase/firestore");
+      toast.loading(editPostId ? "Updating post..." : "Publishing post...", { id: "blog-publish" });
+      const { collection, addDoc, doc, updateDoc, Timestamp } = await import("firebase/firestore");
       const { db } = await import("@/lib/firebase");
       
       const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
-      const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 8)}`;
+      const slug = editPostId ? originalSlug : `${baseSlug}-${Math.random().toString(36).substring(2, 8)}`;
       const excerptText = editor.state.doc.textContent.substring(0, 160) + "...";
 
-      await addDoc(collection(db, "posts"), {
-        slug,
+      const payload: any = {
         title: title.trim(),
         coverImage: uploadedCoverUrl,
         excerpt: excerptText,
@@ -151,25 +219,35 @@ export default function WriteBlogPage() {
         readingTimeMinutes: Math.max(1, Math.ceil(wordCount / 200)),
         category,
         tags,
-        authorId: user.uid,
-        authorName: user.displayName,
-        authorUsername: user.username,
-        authorAvatar: user.profilePicture,
-        likesCount: 0,
-        commentsCount: 0,
-        viewCount: 0,
-        bookmarksCount: 0,
-        isPublished: true,
-        isFeatured: false,
         privacy,
         allowedDepartments,
         allowedLevels,
-        createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
-        publishedAt: Timestamp.now(),
-      });
+      };
 
-      toast.success("Blog published successfully!", { id: "blog-publish" });
+      if (editPostId) {
+        await updateDoc(doc(db, "posts", editPostId), payload);
+        toast.success("Blog updated successfully!", { id: "blog-publish" });
+      } else {
+        await addDoc(collection(db, "posts"), {
+          ...payload,
+          slug,
+          authorId: uid,
+          authorName,
+          authorUsername,
+          authorAvatar,
+          likesCount: 0,
+          commentsCount: 0,
+          viewCount: 0,
+          bookmarksCount: 0,
+          isPublished: true,
+          isFeatured: false,
+          createdAt: Timestamp.now(),
+          publishedAt: Timestamp.now(),
+        });
+        toast.success("Blog published successfully!", { id: "blog-publish" });
+      }
+
       router.push("/blog");
     } catch (err: any) {
       toast.error("Failed to publish: " + err.message, { id: "blog-publish" });
@@ -184,6 +262,14 @@ export default function WriteBlogPage() {
         ? "bg-brand/30 text-white ring-1 ring-brand/50 shadow-[0_0_8px_rgba(124,58,237,0.3)]"
         : "text-text-muted hover:bg-white/[0.07] hover:text-text-primary"
     }`;
+
+  if (loadingPost) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="w-7 h-7 text-brand-light animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[780px] mx-auto pb-20 md:pb-12">
@@ -210,7 +296,7 @@ export default function WriteBlogPage() {
             className="h-9 px-[18px] rounded-lg bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-sm font-bold shadow-[0_4px_14px_rgba(124,58,237,0.4)] hover:-translate-y-px hover:shadow-[0_6px_20px_rgba(124,58,237,0.55)] transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center gap-[7px]"
           >
             {isPublishing ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Send className="w-4 h-4" />}
-            Publish
+            {editPostId ? "Update" : "Publish"}
           </button>
         </div>
       </div>

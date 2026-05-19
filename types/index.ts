@@ -100,6 +100,9 @@ export interface Document {
   tags: string[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  privacy?: 'public' | 'department' | 'level' | 'custom';
+  allowedDepartments?: string[];
+  allowedLevels?: string[];
 }
 
 export type FileType = 'pdf' | 'docx' | 'pptx' | 'image' | 'audio';
@@ -129,6 +132,9 @@ export interface Post {
   createdAt: Timestamp;
   updatedAt: Timestamp;
   publishedAt: Timestamp;
+  privacy?: 'public' | 'department' | 'level' | 'custom';
+  allowedDepartments?: string[];
+  allowedLevels?: string[];
 }
 
 export type PostCategory = 'campus_news' | 'academic' | 'tech' | 'career' | 'opinions' | 'lifestyle';
@@ -332,6 +338,9 @@ export interface FeedPostData {
   attachedDocTitle?: string;
   attachedDocType?: ContentType;
   attachedDocCourseCode?: string;
+  privacy?: 'public' | 'department' | 'level' | 'custom';
+  allowedDepartments?: string[];
+  allowedLevels?: string[];
 }
 
 // ─── ADMIN LOG ──────────────────────────────────────────────────

@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { MapPin, Calendar, MessageCircle, Camera, Upload, PenLine, Heart, Download, Eye, FileText, LogIn, UserPlus, Loader2, UserX, Hash, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserByUsername, toggleFollow, isFollowing } from "@/lib/firestore";
-import type { User, FeedPostData, Document as LibraryDocument } from "@/types";
+import type { User, FeedPostData, Document as LibraryDocument, Post } from "@/types";
 import { db } from "@/lib/firebase";
 import { collection, query, where, getDocs, orderBy, limit } from "firebase/firestore";
 import FeedPost from "@/components/feed/FeedPost";
@@ -73,18 +73,22 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     async function fetchData() {
       setDataLoading(true);
       try {
+        const { isContentVisible } = await import("@/lib/privacy");
         if (activeTab === "feeds" && feeds.length === 0) {
           const q = query(collection(db, "feed"), where("authorId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
           const snap = await getDocs(q);
-          setFeeds(snap.docs.map(d => ({ id: d.id, ...d.data() } as FeedPostData)));
+          const raw = snap.docs.map(d => ({ id: d.id, ...d.data() } as FeedPostData));
+          setFeeds(raw.filter(item => isContentVisible(item, user)));
         } else if (activeTab === "uploads" && uploads.length === 0) {
           const q = query(collection(db, "documents"), where("uploaderId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
           const snap = await getDocs(q);
-          setUploads(snap.docs.map(d => ({ id: d.id, ...d.data() } as LibraryDocument)));
+          const raw = snap.docs.map(d => ({ id: d.id, ...d.data() } as LibraryDocument));
+          setUploads(raw.filter(item => isContentVisible(item, user)));
         } else if (activeTab === "posts" && posts.length === 0) {
           const q = query(collection(db, "posts"), where("authorId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
           const snap = await getDocs(q);
-          setPosts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          const raw = snap.docs.map(d => ({ id: d.id, ...d.data() } as Post));
+          setPosts(raw.filter(item => isContentVisible(item, user)));
         }
       } catch (err) {
         console.error("Failed to load tab data:", err);

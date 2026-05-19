@@ -69,9 +69,12 @@ export default function LibraryPage() {
     setSearchQuery("");
   };
 
-  // Filtered documents
+  // Filtered and ranked documents
   const filteredDocs = useMemo(() => {
-    let docs = [...documents];
+    // 1. First, apply visibility controls
+    const { isContentVisible } = require("@/lib/privacy");
+    let docs = documents.filter(d => isContentVisible(d, user));
+
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       docs = docs.filter(d => d.title.toLowerCase().includes(q) || d.courseCode.toLowerCase().includes(q));
@@ -80,14 +83,19 @@ export default function LibraryPage() {
     if (selectedLevel) docs = docs.filter(d => d.level === `${selectedLevel}L` || d.level === selectedLevel);
     if (selectedDept) docs = docs.filter(d => d.department === selectedDept);
     if (lecturerOnly) docs = docs.filter(d => d.isLecturerUpload);
-    // Sort
-    docs.sort((a, b) => {
-      if (sortBy === "downloadCount") return (b.downloadCount || 0) - (a.downloadCount || 0);
-      if (sortBy === "likesCount") return (b.likesCount || 0) - (a.likesCount || 0);
-      return 0; // createdAt — keep original order from firestore
-    });
+    
+    // Sort & Rank
+    if (sortBy === "downloadCount") {
+      docs.sort((a, b) => (b.downloadCount || 0) - (a.downloadCount || 0));
+    } else if (sortBy === "likesCount") {
+      docs.sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
+    } else {
+      // "createdAt" (Relevance/Recency feed logic)
+      const { rankContent } = require("@/lib/feed");
+      docs = rankContent(docs, user, []);
+    }
     return docs;
-  }, [documents, searchQuery, selectedType, selectedLevel, selectedDept, lecturerOnly, sortBy]);
+  }, [documents, searchQuery, selectedType, selectedLevel, selectedDept, lecturerOnly, sortBy, user]);
 
   return (
     <>

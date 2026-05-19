@@ -20,35 +20,54 @@ export default function BlogListingPage() {
   const [hasMore, setHasMore] = useState(true);
   const [lastDoc, setLastDoc] = useState<any>(null);
   const observerTarget = useRef<HTMLDivElement>(null);
+  const [followingIds, setFollowingIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+    async function loadFollowing() {
+      try {
+        const { collection, query, where, getDocs } = await import("firebase/firestore");
+        const { db } = await import("@/lib/firebase");
+        const q = query(collection(db, "follows"), where("followerId", "==", uid));
+        const snap = await getDocs(q);
+        setFollowingIds(snap.docs.map(doc => doc.data().followingId as string));
+      } catch (err) {
+        console.error("Failed to load following list:", err);
+      }
+    }
+    loadFollowing();
+  }, [user]);
 
   const fetchPosts = async (isLoadMore = false) => {
     try {
-      const { collection, query, orderBy, limit, getDocs, startAfter, where } = await import("firebase/firestore");
+      const { collection, query, orderBy, limit, getDocs, startAfter } = await import("firebase/firestore");
       const { db } = await import("@/lib/firebase");
       
-      let q = query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(10));
-      
-      // If a specific category is selected, we could add a where clause here if the index exists
-      // For now we will fetch everything and filter client-side, but ideally we'd query by category
+      let q = query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(35));
       
       if (isLoadMore && lastDoc) {
-        q = query(collection(db, "posts"), orderBy("createdAt", "desc"), startAfter(lastDoc), limit(10));
+        q = query(collection(db, "posts"), orderBy("createdAt", "desc"), startAfter(lastDoc), limit(35));
       }
 
       const snap = await getDocs(q);
-      const newPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Post[];
+      const rawPosts = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Post[];
       
-      if (snap.docs.length < 10) setHasMore(false);
+      if (snap.docs.length < 35) setHasMore(false);
       if (snap.docs.length > 0) setLastDoc(snap.docs[snap.docs.length - 1]);
+
+      // Apply ranking and privacy
+      const { rankContent } = await import("@/lib/feed");
+      const processed = rankContent(rawPosts, user, followingIds);
+      const sliced = processed.slice(0, 10);
 
       if (isLoadMore) {
         setPosts(prev => {
-          // ensure no duplicates
           const existingIds = new Set(prev.map(p => p.id));
-          return [...prev, ...newPosts.filter(p => !existingIds.has(p.id))];
+          return [...prev, ...sliced.filter(p => !existingIds.has(p.id))];
         });
       } else {
-        setPosts(newPosts);
+        setPosts(sliced);
       }
     } catch (err) {
       console.error("Error fetching blog posts:", err);

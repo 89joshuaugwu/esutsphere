@@ -41,6 +41,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   const [authorProfile, setAuthorProfile] = useState<User | null>(null);
   const [likesCount, setLikesCount] = useState(0);
   const [commentsCount, setCommentsCount] = useState(0);
+  const [permissionDenied, setPermissionDenied] = useState(false);
   
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState("");
@@ -60,6 +61,14 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         if (!snap.empty) {
           const docSnap = snap.docs[0];
           const postData = { id: docSnap.id, ...docSnap.data() } as any;
+          
+          const { isContentVisible } = await import("@/lib/privacy");
+          if (!isContentVisible(postData, user)) {
+            setPermissionDenied(true);
+            setLoading(false);
+            return;
+          }
+
           setPost(postData);
           setLikesCount(postData.likesCount || 0);
           setCommentsCount(postData.commentsCount || 0);
@@ -269,7 +278,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   };
 
   if (loading) return <div className="py-20 text-center text-brand">Loading...</div>;
-  if (!post) return <div className="py-20 text-center text-text-muted">Post not found.</div>;
+  if (permissionDenied || !post) return <div className="py-20 text-center text-text-muted">Post not found or you don&apos;t have permission to view it.</div>;
 
   const catLabel = POST_CATEGORIES.find(c => c.value === post.category)?.label || post.category;
   const catColor = CATEGORY_COLORS[post.category] || "bg-white/10 text-text-muted border-white/10";
@@ -319,24 +328,32 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
             <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Heart className="w-3.5 h-3.5" /> {likesCount}</span>
             <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><MessageCircle className="w-3.5 h-3.5" /> {commentsCount}</span>
             {user?.uid === post.authorId && (
-              <button
-                onClick={async () => {
-                  if (window.confirm("Are you sure you want to delete this post?")) {
-                    try {
-                      const { doc, deleteDoc } = await import("firebase/firestore");
-                      const { db } = await import("@/lib/firebase");
-                      await deleteDoc(doc(db, "posts", post.id));
-                      toast.success("Post deleted");
-                      window.location.href = "/blog";
-                    } catch (e) {
-                      toast.error("Failed to delete post");
+              <>
+                <Link
+                  href={`/blog/write?edit=${post.id}`}
+                  className="text-brand-light hover:bg-brand/10 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wide transition-colors border border-brand/30 ml-2"
+                >
+                  Edit
+                </Link>
+                <button
+                  onClick={async () => {
+                    if (window.confirm("Are you sure you want to delete this post?")) {
+                      try {
+                        const { doc, deleteDoc } = await import("firebase/firestore");
+                        const { db } = await import("@/lib/firebase");
+                        await deleteDoc(doc(db, "posts", post.id));
+                        toast.success("Post deleted");
+                        window.location.href = "/blog";
+                      } catch (e) {
+                        toast.error("Failed to delete post");
+                      }
                     }
-                  }
-                }}
-                className="text-error hover:bg-error/10 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wide transition-colors border border-error/30 ml-2"
-              >
-                Delete
-              </button>
+                  }}
+                  className="text-error hover:bg-error/10 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wide transition-colors border border-error/30 ml-2"
+                >
+                  Delete
+                </button>
+              </>
             )}
           </div>
         </div>

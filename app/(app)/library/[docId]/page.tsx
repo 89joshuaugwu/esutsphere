@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { Document as LibraryDocument } from "@/types";
+import { useAuth } from "@/hooks/useAuth";
 
 /** 
  * Note: CSS imports for AnnotationLayer and TextLayer removed 
@@ -23,6 +24,8 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
   const [scale, setScale] = useState(1.0);
   const [document, setDocument] = useState<LibraryDocument | null>(null);
   const [loading, setLoading] = useState(true);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+  const { user } = useAuth();
 
   useEffect(() => {
     async function loadDoc() {
@@ -32,7 +35,14 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
         const snap = await getDoc(docRef);
         
         if (snap.exists()) {
-          setDocument({ id: snap.id, ...snap.data() } as LibraryDocument);
+          const docData = { id: snap.id, ...snap.data() } as LibraryDocument;
+          const { isContentVisible } = await import("@/lib/privacy");
+          if (!isContentVisible(docData, user)) {
+            setPermissionDenied(true);
+            setLoading(false);
+            return;
+          }
+          setDocument(docData);
           
           try {
             await updateDoc(docRef, { viewCount: increment(1) });
@@ -57,8 +67,8 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
     return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-brand" /></div>;
   }
 
-  if (!document) {
-    return <div className="text-center py-20 text-text-muted">Document not found.</div>;
+  if (permissionDenied || !document) {
+    return <div className="text-center py-20 text-text-muted">Document not found or you don&apos;t have permission to view it.</div>;
   }
 
   return (
