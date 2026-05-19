@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   LayoutDashboard, Users, Clock, FileText, BookOpen, Flag,
   Settings, ArrowLeft, Shield, ChevronRight, Loader2,
-  CheckCircle, ClipboardList,
+  CheckCircle, ClipboardList, Menu, X,
 } from "lucide-react";
 
 type NavItem = { label: string; href: string; icon: typeof LayoutDashboard; badge?: "amber" | "red" } | { section: string };
@@ -38,6 +38,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [pendingCount, setPendingCount] = useState(0);
   const [reportCount, setReportCount] = useState(0);
   const [classPendingCount, setClassPendingCount] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   const isSuperAdmin = user?.role === "super_admin";
   const isClassAdmin = user?.role === "class_admin";
@@ -111,7 +116,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="min-h-screen bg-bg-base">
       {/* Admin Top Bar */}
       <header
-        className="sticky top-0 z-[100] h-16 w-full px-4 md:px-6 flex items-center gap-4"
+        className="sticky top-0 z-[100] h-16 w-full px-4 md:px-6 flex items-center gap-3"
         style={{
           background: "rgba(8,8,16,0.92)",
           backdropFilter: "blur(20px)",
@@ -119,44 +124,53 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           borderBottom: "1px solid rgba(255,255,255,0.07)",
         }}
       >
-        <Link href="/feed" className="flex items-center gap-2.5 shrink-0">
-          <img src="/logo.png" alt="ESUTSphere" className="w-[30px] h-[30px] rounded-full object-cover" />
-          <span className="text-[15px] font-bold text-text-primary hidden sm:block">ESUTSphere</span>
+        {/* Mobile Hamburger Toggle */}
+        <button
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          className="p-1.5 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-white/5 md:hidden transition-colors"
+          aria-label="Toggle Navigation Menu"
+        >
+          {mobileMenuOpen ? <X className="w-5.5 h-5.5" /> : <Menu className="w-5.5 h-5.5" />}
+        </button>
+
+        <Link href="/feed" className="flex items-center gap-2 shrink-0">
+          <img src="/logo.png" alt="ESUTSphere" className="w-[28px] h-[28px] rounded-full object-cover" />
+          <span className="text-[14px] font-bold text-text-primary hidden xs:block">ESUTSphere</span>
         </Link>
 
-        <div className="flex items-center gap-1.5 ml-2">
-          <ChevronRight className="w-3.5 h-3.5 text-text-disabled" />
+        <div className="flex items-center gap-1 ml-1 sm:ml-2">
+          <ChevronRight className="w-3 h-3 text-text-disabled" />
           <span
-            className="text-[13px] font-bold px-2.5 py-1 rounded-md"
+            className="text-[11px] sm:text-[12px] font-bold px-2 py-0.5 sm:py-1 rounded-md"
             style={{ background: panelColor.bg, border: panelColor.border, color: panelColor.text }}
           >
             {panelLabel}
           </span>
         </div>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-2.5">
           {/* If super admin is on class-admin pages, show link to admin panel */}
           {isSuperAdmin && isClassAdminRoute && (
             <Link
               href="/admin"
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all"
               style={{ background: "rgba(124,58,237,0.08)", border: "1px solid rgba(124,58,237,0.15)", color: "#A855F7" }}
             >
               <Shield className="w-3.5 h-3.5" />
-              Admin Panel
+              <span className="hidden sm:inline">Admin Panel</span>
             </Link>
           )}
           <Link
             href="/feed"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[13px] font-medium text-text-muted hover:bg-white/[0.05] hover:text-text-secondary transition-all"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-text-muted hover:bg-white/[0.05] hover:text-text-secondary transition-all"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Feed
+            <span className="hidden sm:inline">Back to Feed</span>
           </Link>
           <img
             src={user.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username || "admin"}`}
             alt={user.displayName || "Admin"}
-            className="w-8 h-8 rounded-full border-2 border-brand/30 object-cover"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-brand/30 object-cover shrink-0"
           />
         </div>
       </header>
@@ -220,6 +234,115 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <Link
                   key={item.href}
                   href={item.href}
+                  className={`flex items-center gap-[11px] px-3 py-[10px] rounded-[9px] text-[13px] font-medium transition-all duration-150 relative ${
+                    isActive
+                      ? `${activeColor} font-semibold`
+                      : item.badge === "red"
+                      ? "text-text-muted hover:bg-error/[0.08] hover:text-error"
+                      : "text-text-muted hover:bg-white/[0.05] hover:text-text-secondary"
+                  }`}
+                >
+                  {isActive && (
+                    <span className={`absolute left-0 top-[20%] bottom-[20%] w-[3px] rounded-r-[3px] ${activeBar}`} />
+                  )}
+                  <Icon className="w-[16px] h-[16px] shrink-0" />
+                  <span className="flex-1">{item.label}</span>
+                  {item.badge && badgeValue > 0 && (
+                    <span
+                      className={`min-w-[20px] h-5 rounded-full text-[11px] font-bold flex items-center justify-center px-1.5 ${
+                        item.badge === "amber"
+                          ? "bg-warning/20 text-warning"
+                          : "bg-error/20 text-error"
+                      }`}
+                    >
+                      {badgeValue}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Bottom: Back to Feed */}
+          <div className="mt-auto pt-3 border-t border-white/[0.06]">
+            <Link
+              href="/feed"
+              className="flex items-center gap-2 px-3 py-2.5 rounded-[9px] text-[13px] font-medium text-text-disabled hover:bg-white/[0.04] hover:text-text-muted transition-all"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              ← Back to My Feed
+            </Link>
+          </div>
+        </aside>
+
+        {/* Mobile Drawer Overlay */}
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-[140] md:hidden bg-black/60 backdrop-blur-xs transition-opacity duration-300"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        )}
+
+        {/* Mobile Side Drawer */}
+        <aside
+          className={`fixed top-16 bottom-0 left-0 z-[150] w-[260px] md:hidden flex flex-col py-4 px-3 transform transition-transform duration-300 ease-out border-r border-white/[0.06] ${
+            mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+          style={{
+            background: "#080C14",
+          }}
+        >
+          {/* Brand Strip */}
+          <div
+            className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[10px] mb-4"
+            style={{ background: panelColor.bg, border: panelColor.border }}
+          >
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[14px]"
+              style={{ background: isClassAdminRoute ? "rgba(245,158,11,0.2)" : "rgba(124,58,237,0.2)" }}
+            >
+              <Shield className="w-4 h-4" style={{ color: panelColor.accent }} />
+            </div>
+            <div>
+              <p className="text-[13px] font-bold" style={{ color: panelColor.accent }}>
+                {isClassAdminRoute ? "Class Admin" : "Admin Panel"}
+              </p>
+              <p className="text-[10px] text-text-disabled">
+                {isClassAdminRoute && user.classAdminDept
+                  ? `${user.classAdminDept} · ${user.classAdminLevel}`
+                  : "ESUTSphere v2.0"
+                }
+              </p>
+            </div>
+          </div>
+
+          {/* Nav Items */}
+          <nav className="flex flex-col gap-0.5 flex-1 overflow-y-auto">
+            {activeNav.map((item, i) => {
+              if ("section" in item) {
+                return (
+                  <span
+                    key={`mobile-section-${i}`}
+                    className="block text-[10px] font-bold text-text-disabled uppercase tracking-[1px] px-3 pt-4 pb-1.5"
+                  >
+                    {item.section}
+                  </span>
+                );
+              }
+
+              const Icon = item.icon;
+              const isActive = item.href.includes("?")
+                ? pathname + (typeof window !== "undefined" ? window.location.search : "") === item.href
+                : pathname === item.href;
+              const badgeValue = getBadgeValue(item.badge);
+              const activeColor = isClassAdminRoute ? "bg-warning/[0.14] text-warning" : "bg-brand/[0.14] text-brand-light";
+              const activeBar = isClassAdminRoute ? "bg-warning" : "bg-brand";
+
+              return (
+                <Link
+                  key={`mobile-${item.href}`}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-[11px] px-3 py-[10px] rounded-[9px] text-[13px] font-medium transition-all duration-150 relative ${
                     isActive
                       ? `${activeColor} font-semibold`
