@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { X, UploadCloud, CheckCircle } from "lucide-react";
 import toast from "react-hot-toast";
-import { useAuth } from "@/hooks/useAuth";
 import { CONTENT_TYPES } from "@/constants/departments";
+import PrivacySelector, { PrivacyType } from "@/components/common/PrivacySelector";
+import { useAuth } from "@/hooks/useAuth";
 
 type Step = 1 | 2 | 3;
 
@@ -18,6 +19,9 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
   const [description, setDescription] = useState("");
   const [contentType, setContentType] = useState("notes");
   const [courseCode, setCourseCode] = useState("");
+  const [privacy, setPrivacy] = useState<PrivacyType>("public");
+  const [allowedDepartments, setAllowedDepartments] = useState<string[]>([]);
+  const [allowedLevels, setAllowedLevels] = useState<string[]>([]);
 
   const { user } = useAuth();
 
@@ -86,6 +90,9 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
         isApproved: true,
         isFeatured: false,
         tags: [],
+        privacy,
+        allowedDepartments,
+        allowedLevels,
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       });
@@ -179,8 +186,19 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
             </div>
             <div>
               <label className="block text-sm text-text-secondary mb-1">Description</label>
-              <textarea value={description} onChange={e => setDescription(e.target.value)} rows={3} className="w-full bg-white/5 border border-white/10 rounded-lg py-2 px-3 text-text-primary outline-hidden resize-none" placeholder="Brief description of the content..." />
+              <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className="w-full bg-white/5 border border-white/10 rounded-lg py-2 px-3 text-text-primary outline-hidden resize-none" placeholder="Brief description of the content..." />
             </div>
+
+            <PrivacySelector
+              privacy={privacy}
+              onChangePrivacy={setPrivacy}
+              allowedDepartments={allowedDepartments}
+              onChangeAllowedDepartments={setAllowedDepartments}
+              allowedLevels={allowedLevels}
+              onChangeAllowedLevels={setAllowedLevels}
+              userDept={user?.department}
+              userLevel={user?.currentLevel}
+            />
 
             {isUploading && (
               <div className="h-1 bg-white/10 rounded-full overflow-hidden mt-4">

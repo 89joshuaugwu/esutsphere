@@ -154,7 +154,16 @@ export default function FeedPage() {
     return () => observer.disconnect();
   }, [hasMore, isLoading, isLoadingMore, lastDoc]);
 
-  const handleCreatePost = async (postData: { title?: string; content: string; category: string; tags: string[]; imageUrl?: string }) => {
+  const handleCreatePost = async (postData: { 
+    title?: string; 
+    content: string; 
+    category: string; 
+    tags: string[]; 
+    imageUrl?: string;
+    privacy: string;
+    allowedDepartments: string[];
+    allowedLevels: string[];
+  }) => {
     if (!user) return;
     try {
       const { collection, addDoc, Timestamp } = await import("firebase/firestore");
@@ -173,6 +182,9 @@ export default function FeedPage() {
         commentsCount: 0,
         viewCount: 0,
         bookmarksCount: 0,
+        privacy: postData.privacy,
+        allowedDepartments: postData.allowedDepartments,
+        allowedLevels: postData.allowedLevels,
         createdAt: Timestamp.now(),
         publishedAt: Timestamp.now(),
       });

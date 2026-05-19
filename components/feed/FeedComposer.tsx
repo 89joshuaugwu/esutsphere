@@ -5,6 +5,7 @@ import { X, Image as ImageIcon, Hash, Send, Loader2, Smile, FileText, LinkIcon, 
 import toast from "react-hot-toast";
 import { collection, query, where, getDocs, limit } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import PrivacySelector, { PrivacyType } from "@/components/common/PrivacySelector";
 
 const MAX_CHARS = 500;
 
@@ -20,7 +21,16 @@ const CATEGORIES = [
 interface FeedComposerProps {
   isOpen: boolean;
   onClose: () => void;
-  onPost?: (post: { title?: string; content: string; category: string; tags: string[]; imageUrl?: string }) => void;
+  onPost?: (post: { 
+    title?: string; 
+    content: string; 
+    category: string; 
+    tags: string[]; 
+    imageUrl?: string;
+    privacy: string;
+    allowedDepartments: string[];
+    allowedLevels: string[];
+  }) => void;
 }
 
 export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerProps) {
@@ -33,6 +43,9 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [privacy, setPrivacy] = useState<PrivacyType>("public");
+  const [allowedDepartments, setAllowedDepartments] = useState<string[]>([]);
+  const [allowedLevels, setAllowedLevels] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Mentions
@@ -80,13 +93,25 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
     if (!canPost) return;
     setPosting(true);
     try {
-      await onPost?.({ title: title.trim(), content, category, tags, imageUrl });
+      await onPost?.({ 
+        title: title.trim(), 
+        content, 
+        category, 
+        tags, 
+        imageUrl, 
+        privacy, 
+        allowedDepartments, 
+        allowedLevels 
+      });
       toast.success("Post published! 🎉");
       setTitle("");
       setContent("");
       setCategory("");
       setTags([]);
       setImageUrl("");
+      setPrivacy("public");
+      setAllowedDepartments([]);
+      setAllowedLevels([]);
       onClose();
     } catch {
       toast.error("Failed to post");
@@ -239,6 +264,20 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
                   </button>
                 </div>
               )}
+
+              {/* Privacy Selector */}
+              <div className="mt-4 border-t border-white/[0.06] pt-4">
+                <PrivacySelector
+                  privacy={privacy}
+                  onChangePrivacy={setPrivacy}
+                  allowedDepartments={allowedDepartments}
+                  onChangeAllowedDepartments={setAllowedDepartments}
+                  allowedLevels={allowedLevels}
+                  onChangeAllowedLevels={setAllowedLevels}
+                  userDept={user?.department}
+                  userLevel={user?.currentLevel}
+                />
+              </div>
             </div>
           </div>
 

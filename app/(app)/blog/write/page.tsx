@@ -1,6 +1,8 @@
 "use client";
 import { useState, useRef, useMemo, useCallback } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
+import { db } from "@/lib/firebase";
+import PrivacySelector, { PrivacyType } from "@/components/common/PrivacySelector";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
@@ -41,6 +43,9 @@ export default function WriteBlogPage() {
   const coverRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const [, forceUpdate] = useState(0);
+  const [privacy, setPrivacy] = useState<PrivacyType>("public");
+  const [allowedDepartments, setAllowedDepartments] = useState<string[]>([]);
+  const [allowedLevels, setAllowedLevels] = useState<string[]>([]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -156,6 +161,9 @@ export default function WriteBlogPage() {
         bookmarksCount: 0,
         isPublished: true,
         isFeatured: false,
+        privacy,
+        allowedDepartments,
+        allowedLevels,
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
         publishedAt: Timestamp.now(),
@@ -287,6 +295,20 @@ export default function WriteBlogPage() {
             className="flex-1 min-w-[80px] bg-transparent border-none outline-hidden text-[13px] text-text-secondary placeholder:text-text-disabled py-1"
           />
         </div>
+      </div>
+
+      {/* Privacy Configuration */}
+      <div className="mb-6 bg-white/[0.02] border border-white/[0.06] rounded-xl p-4">
+        <PrivacySelector
+          privacy={privacy}
+          onChangePrivacy={setPrivacy}
+          allowedDepartments={allowedDepartments}
+          onChangeAllowedDepartments={setAllowedDepartments}
+          allowedLevels={allowedLevels}
+          onChangeAllowedLevels={setAllowedLevels}
+          userDept={user?.department}
+          userLevel={user?.currentLevel}
+        />
       </div>
 
       {/* Title */}
