@@ -205,6 +205,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     }
     if (!newComment.trim()) return;
 
+    const commentContent = newComment.trim();
     setIsSubmittingComment(true);
     try {
       const { collection, addDoc, updateDoc, doc, increment, serverTimestamp } = await import("firebase/firestore");
@@ -215,12 +216,69 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         authorName: user.displayName,
         authorUsername: user.username,
         authorAvatar: user.profilePicture || '',
-        content: newComment.trim(),
+        content: commentContent,
         createdAt: serverTimestamp()
       });
       await updateDoc(doc(db, 'posts', post.id), { commentsCount: increment(1) });
       setCommentsCount(prev => prev + 1);
       setNewComment('');
+
+      // Trigger comment notification for post author
+      if (post.authorId && post.authorId !== user.uid) {
+        fetch("/api/notifications/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "comment",
+            recipientId: post.authorId,
+            senderId: user.uid,
+            senderName: user.displayName || user.username || "Someone",
+            senderAvatar: user.profilePicture || "",
+            targetId: post.id,
+            targetType: "blog",
+            message: "commented on your blog post.",
+            data: {
+              blogSlug: post.slug || "",
+            },
+          }),
+        }).catch((err) => console.error("Error triggering blog comment notification:", err));
+      }
+
+      // Check mentions in comment content
+      const mentionRegex = /@([a-zA-Z0-9_]+)/g;
+      const matches = [...commentContent.matchAll(mentionRegex)];
+      const usernames = [...new Set(matches.map(match => match[1]))];
+
+      if (usernames.length > 0) {
+        const { query, where, getDocs, limit } = await import("firebase/firestore");
+        for (const username of usernames) {
+          const userQ = query(collection(db, "users"), where("username", "==", username), limit(1));
+          const userSnap = await getDocs(userQ);
+          if (!userSnap.empty) {
+            const mentionedUid = userSnap.docs[0].id;
+            if (mentionedUid !== user.uid) {
+              fetch("/api/notifications/send", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  type: "mention",
+                  recipientId: mentionedUid,
+                  senderId: user.uid,
+                  senderName: user.displayName || user.username || "Someone",
+                  senderAvatar: user.profilePicture || "",
+                  targetId: post.id,
+                  targetType: "blog",
+                  message: "mentioned you in a blog post comment.",
+                  data: {
+                    blogSlug: post.slug || "",
+                    senderUsername: user.username || "",
+                  },
+                }),
+              }).catch((err) => console.error("Error triggering blog mention notification:", err));
+            }
+          }
+        }
+      }
     } catch (err) {
       console.error("Comment failed", err);
       toast.error("Failed to post comment");
