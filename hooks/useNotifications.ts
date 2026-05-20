@@ -28,7 +28,7 @@ export interface AppNotification {
   type: NotificationType;
   message: string;
   targetId?: string;
-  targetType?: "document" | "post" | "user" | "comment";
+  targetType?: "document" | "post" | "user" | "comment" | "blog" | "feed";
   data?: Record<string, string>;
   isRead: boolean;
   createdAt: { seconds: number; nanoseconds: number } | Date;
@@ -102,9 +102,12 @@ export function getNotificationMeta(type: NotificationType): {
 // ─── Build Navigation Link ──────────────────────────────────────
 
 export function getNotificationLink(notif: AppNotification): string {
+  const blogSlug = notif.data?.blogSlug || "";
+  
   switch (notif.type) {
     case "new_login":
     case "new_device":
+    case "two_factor_enabled":
       return "/dashboard?tab=settings";
     case "account_approved":
       return "/feed";
@@ -116,17 +119,31 @@ export function getNotificationLink(notif: AppNotification): string {
     case "reaction":
     case "comment":
     case "reply":
+    case "mention":
+    case "comment_like":
     case "featured_content":
       if (notif.targetType === "document") return `/library/${notif.targetId}`;
-      if (notif.targetType === "post") return `/blog/${notif.targetId}`;
-      return "/dashboard";
+      if (notif.targetType === "blog" || (notif.targetType === "post" && blogSlug)) {
+        return `/blog/${blogSlug || notif.targetId}`;
+      }
+      if (notif.targetType === "post" || notif.targetType === "feed") {
+        return `/feed#post-${notif.targetId}`;
+      }
+      return "/feed";
     case "subscribed_upload":
       return `/library/${notif.targetId}`;
     case "subscribed_post":
-      return `/blog/${notif.targetId}`;
+      return `/blog/${blogSlug || notif.targetId}`;
     case "download_milestone":
-    case "like_milestone":
       return `/library/${notif.targetId}`;
+    case "like_milestone":
+      if (notif.targetType === "document") return `/library/${notif.targetId}`;
+      if (notif.targetType === "blog" || blogSlug) return `/blog/${blogSlug || notif.targetId}`;
+      return `/feed#post-${notif.targetId}`;
+    case "points_milestone":
+      return "/dashboard";
+    case "admin_announcement":
+      return "/feed";
     default:
       return "/notifications";
   }

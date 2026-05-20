@@ -55,14 +55,27 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
     async function loadPost() {
       try {
-        const { collection, query, where, getDocs, updateDoc, increment, onSnapshot } = await import("firebase/firestore");
+        const { collection, query, where, getDocs, updateDoc, increment, onSnapshot, doc, getDoc } = await import("firebase/firestore");
         const { db } = await import("@/lib/firebase");
         
+        let docSnap = null;
         const q = query(collection(db, "posts"), where("slug", "==", slug));
         const snap = await getDocs(q);
         
         if (!snap.empty) {
-          const docSnap = snap.docs[0];
+          docSnap = snap.docs[0];
+        } else {
+          try {
+            const directSnap = await getDoc(doc(db, "posts", slug));
+            if (directSnap.exists()) {
+              docSnap = directSnap;
+            }
+          } catch (e) {
+            // ignore
+          }
+        }
+        
+        if (docSnap) {
           const postData = { id: docSnap.id, ...docSnap.data() } as any;
           
           const { isContentVisible } = await import("@/lib/privacy");
