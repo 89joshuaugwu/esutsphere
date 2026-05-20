@@ -1,12 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   signInWithPopup, signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from "firebase/auth";
 import { auth, googleProvider, db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, KeyRound, Loader2 } from "lucide-react";
@@ -36,7 +36,30 @@ export default function LoginPage() {
   const [forgotConfirmPw, setForgotConfirmPw] = useState("");
   const [showForgotPw, setShowForgotPw] = useState(false);
   const [resettingPw, setResettingPw] = useState(false);
+  
+  // Maintenance state
+  const [logoutAllUsers, setLogoutAllUsers] = useState(false);
+  const [maintenanceRestricted, setMaintenanceRestricted] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setLogoutAllUsers(data.logoutAllUsers ?? false);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("maintenance") === "restricted") {
+        setMaintenanceRestricted(true);
+      }
+    }
+  }, []);
 
   // Shared post-auth routing logic
   const handlePostAuth = async (uid: string) => {
@@ -365,6 +388,15 @@ export default function LoginPage() {
               >
                 Re-apply
               </Link>
+            </div>
+          )}
+
+          {(logoutAllUsers || maintenanceRestricted) && (
+            <div className="bg-error/[0.08] border border-error/25 rounded-2xl p-5 mb-6" style={{ animation: "card-enter 0.4s 0.1s both" }}>
+              <h3 className="text-sm font-bold text-error mb-1">Restricted Access</h3>
+              <p className="text-xs text-text-muted leading-[18px]">
+                The platform is currently under maintenance. Only super administrators can log in.
+              </p>
             </div>
           )}
 

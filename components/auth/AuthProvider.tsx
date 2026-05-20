@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { auth, db } from "@/lib/firebase";
-import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 
 /**
  * Public routes that do NOT require authentication.
@@ -35,6 +35,40 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
+  const [globalSettings, setGlobalSettings] = useState<{
+    maintenanceMode?: boolean;
+    disableUserActivity?: boolean;
+    logoutAllUsers?: boolean;
+  } | null>(null);
+
+  // Subscribe to global settings
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setGlobalSettings({
+          maintenanceMode: data.maintenanceMode ?? false,
+          disableUserActivity: data.disableUserActivity ?? false,
+          logoutAllUsers: data.logoutAllUsers ?? false,
+        });
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Kick users out dynamically if logoutAllUsers is triggered
+  useEffect(() => {
+    if (globalSettings?.logoutAllUsers && auth.currentUser) {
+      const userRef = doc(db, "users", auth.currentUser.uid);
+      getDoc(userRef).then((userDoc) => {
+        if (userDoc.exists() && userDoc.data().role !== "super_admin") {
+          firebaseSignOut(auth).then(() => {
+            router.push("/login?maintenance=restricted");
+          });
+        }
+      });
+    }
+  }, [globalSettings, router]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -76,6 +110,15 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         } else {
           const userData = userDoc.data();
           const status = userData.approvalStatus;
+          const role = userData.role;
+
+          // Block logins when logoutAllUsers is active
+          if (globalSettings?.logoutAllUsers && role !== "super_admin") {
+            await firebaseSignOut(auth);
+            router.push("/login?maintenance=restricted");
+            setLoading(false);
+            return;
+          }
 
           // Rejected → show rejection on login page
           if (status === "rejected" && pathname !== "/login") {
@@ -102,7 +145,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     });
 
     return () => unsubscribe();
-  }, [pathname, router]);
+  }, [pathname, router, globalSettings]);
 
   if (loading) {
     return (

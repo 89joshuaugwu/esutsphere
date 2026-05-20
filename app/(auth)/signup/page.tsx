@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithPopup, createUserWithEmailAndPassword } from "firebase/auth";
 import { auth, googleProvider, db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, User } from "lucide-react";
@@ -21,7 +21,20 @@ export default function SignupPage() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [pendingUid, setPendingUid] = useState<string | null>(null);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(true);
   const router = useRouter();
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setMaintenanceMode(data.maintenanceMode ?? false);
+        setRegistrationOpen(data.registrationOpen ?? true);
+      }
+    });
+    return () => unsub();
+  }, []);
 
   const handlePostAuth = async (uid: string) => {
     const userDocRef = doc(db, "users", uid);
@@ -39,6 +52,10 @@ export default function SignupPage() {
   };
 
   const handleGoogleSignUp = async () => {
+    if (!registrationOpen || maintenanceMode) {
+      toast.error("Registration is temporarily closed.");
+      return;
+    }
     setIsGoogleLoading(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
@@ -54,6 +71,10 @@ export default function SignupPage() {
 
   const handleEmailSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!registrationOpen || maintenanceMode) {
+      toast.error("Registration is temporarily closed.");
+      return;
+    }
     if (password !== confirmPassword) {
       toast.error("Passwords do not match.");
       return;
@@ -172,10 +193,19 @@ export default function SignupPage() {
           <h2 className="text-[26px] font-bold text-text-primary mb-1.5">Create an account</h2>
           <p className="text-sm text-text-muted mb-7">Join the ESUTSphere community</p>
 
+          {(!registrationOpen || maintenanceMode) && (
+            <div className="bg-error/[0.08] border border-error/25 rounded-2xl p-5 mb-6">
+              <h3 className="text-sm font-bold text-error mb-1">Registration Suspended</h3>
+              <p className="text-xs text-text-muted leading-[18px]">
+                Registration is temporarily closed for maintenance. Please check back later.
+              </p>
+            </div>
+          )}
+
           {/* Google Button */}
           <button
             onClick={handleGoogleSignUp}
-            disabled={isGoogleLoading}
+            disabled={isGoogleLoading || !registrationOpen || maintenanceMode}
             className="w-full h-[52px] bg-white text-[#0F0F1A] font-semibold rounded-xl flex items-center justify-center gap-3 shadow-[0_4px_20px_rgba(0,0,0,0.4)] hover:-translate-y-[2px] hover:shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all disabled:opacity-70 disabled:hover:translate-y-0 mb-5"
           >
             {isGoogleLoading ? (
@@ -304,7 +334,7 @@ export default function SignupPage() {
 
             <button
               type="submit"
-              disabled={isLoading || !email || !password || !fullName || password !== confirmPassword}
+              disabled={isLoading || !email || !password || !fullName || password !== confirmPassword || !registrationOpen || maintenanceMode}
               className="w-full h-[52px] bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[15px] font-bold rounded-xl flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] hover:shadow-[0_12px_36px_rgba(124,58,237,0.5)] transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:shadow-none mt-2"
             >
               {isLoading ? (

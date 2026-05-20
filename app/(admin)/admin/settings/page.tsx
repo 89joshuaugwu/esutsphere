@@ -23,6 +23,8 @@ export default function AdminSettingsPage() {
   const [advertLink, setAdvertLink] = useState("");
   const [showAdvert, setShowAdvert] = useState(false);
   const [uploadingAdvert, setUploadingAdvert] = useState(false);
+  const [disableUserActivity, setDisableUserActivity] = useState(false);
+  const [logoutAllUsers, setLogoutAllUsers] = useState(false);
 
   const handleAdvertUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -57,6 +59,8 @@ export default function AdminSettingsPage() {
         setAdvertImage(data.advertImage ?? "");
         setAdvertLink(data.advertLink ?? "");
         setShowAdvert(data.showAdvert ?? false);
+        setDisableUserActivity(data.disableUserActivity ?? false);
+        setLogoutAllUsers(data.logoutAllUsers ?? false);
       }
     });
     return () => unsub();
@@ -169,6 +173,43 @@ export default function AdminSettingsPage() {
                 </p>
               </div>
               <Toggle on={maintenanceMode} onToggle={handleMaintenanceToggle} danger />
+            </div>
+
+            {/* Maintenance Mode Sub-Toggles */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div
+                className="flex items-center justify-between gap-4 p-[16px] rounded-[12px]"
+                style={{ border: "1px solid rgba(255,255,255,0.05)", background: "rgba(255,255,255,0.01)" }}
+              >
+                <div>
+                  <p className="text-[13px] font-bold text-text-primary mb-1">Disable User Activity</p>
+                  <p className="text-[11px] text-text-muted leading-[16px]">
+                    Block all new posts, comments, writes. Users can only browse existing content.
+                  </p>
+                </div>
+                <Toggle on={disableUserActivity} onToggle={() => {
+                  const newVal = !disableUserActivity;
+                  updateSetting("disableUserActivity", newVal);
+                  toast.success(newVal ? "User activity disabled" : "User activity enabled");
+                }} />
+              </div>
+
+              <div
+                className="flex items-center justify-between gap-4 p-[16px] rounded-[12px]"
+                style={{ border: "1px solid rgba(255,255,255,0.05)", background: "rgba(255,255,255,0.01)" }}
+              >
+                <div>
+                  <p className="text-[13px] font-bold text-text-primary mb-1">Evict & Restrict Logins</p>
+                  <p className="text-[11px] text-text-muted leading-[16px]">
+                    Log out all current users and restrict login access to super admins only.
+                  </p>
+                </div>
+                <Toggle on={logoutAllUsers} onToggle={() => {
+                  const newVal = !logoutAllUsers;
+                  updateSetting("logoutAllUsers", newVal);
+                  toast.success(newVal ? "Eviction/restriction activated" : "Eviction/restriction deactivated");
+                }} danger />
+              </div>
             </div>
 
             {/* Registration */}

@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getClassAdminPending, approveUser, rejectUser } from "@/lib/admin";
 import type { User } from "@/types";
 import {
-  ArrowLeft, Check, X, FileText, Clock, Loader2, Search,
+  ArrowLeft, Check, X, FileText, Clock, Loader2, Search, Eye
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -25,6 +25,7 @@ export default function ClassAdminApprovalsPage() {
   const [customReason, setCustomReason] = useState("");
   const [processing, setProcessing] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [documentModal, setDocumentModal] = useState<User | null>(null);
 
   const dept = admin?.classAdminDept || "";
   const level = admin?.classAdminLevel || "";
@@ -190,9 +191,9 @@ export default function ClassAdminApprovalsPage() {
 
               <div className="flex items-center gap-2.5 pt-3.5" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
                 {u.admissionLetterUrl && (
-                  <a href={u.admissionLetterUrl} target="_blank" rel="noreferrer" className="h-[34px] px-3.5 rounded-lg text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-muted hover:bg-white/[0.09] hover:text-text-primary">
+                  <button onClick={() => setDocumentModal(u)} className="h-[34px] px-3.5 rounded-lg text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-muted hover:bg-white/[0.09] hover:text-text-primary">
                     <FileText className="w-3.5 h-3.5" /> View Document
-                  </a>
+                  </button>
                 )}
                 <div className="flex-1" />
                 <button
@@ -242,6 +243,78 @@ export default function ClassAdminApprovalsPage() {
               <button onClick={handleReject} disabled={processing === rejectModal.uid || (!rejectReason || (rejectReason === "custom" && !customReason))} className="flex-1 h-11 rounded-[10px] text-[14px] font-bold text-error bg-error/15 border border-error/35 hover:bg-error/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
                 {processing === rejectModal.uid ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : "Confirm Rejection"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Document Viewer Modal */}
+      {documentModal && (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4"
+          style={{ background: "rgba(8,8,16,0.9)", backdropFilter: "blur(8px)" }}
+          onClick={() => setDocumentModal(null)}
+        >
+          <div
+            className="w-full max-w-[800px] h-[80vh] flex flex-col rounded-[20px] overflow-hidden relative"
+            style={{
+              background: "#1E1E35",
+              border: "1px solid rgba(255,255,255,0.12)",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.6)",
+              animation: "card-enter 0.25s cubic-bezier(0.34,1.56,0.64,1) both",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
+              <div>
+                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}'s Admission Letter</h3>
+                <p className="text-[12px] text-text-muted">{documentModal.matricNumber} · {documentModal.department}</p>
+              </div>
+              <button
+                onClick={() => setDocumentModal(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/[0.05] hover:bg-white/10 transition-colors"
+              >
+                <X className="w-5 h-5 text-text-primary" />
+              </button>
+            </div>
+            
+            <div className="flex-1 bg-black/40 overflow-hidden relative flex items-center justify-center p-4">
+              {documentModal.admissionLetterUrl.includes('.pdf') ? (
+                <iframe
+                  src={documentModal.admissionLetterUrl}
+                  className="w-full h-full rounded-xl bg-white"
+                  title="Admission Letter PDF Viewer"
+                />
+              ) : (
+                <img
+                  src={documentModal.admissionLetterUrl}
+                  alt="Admission Letter"
+                  className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
+                />
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex justify-end gap-3">
+               <a
+                  href={documentModal.admissionLetterUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="h-10 px-4 rounded-[10px] text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-primary hover:bg-white/[0.09]"
+                >
+                  <Eye className="w-4 h-4" /> Open Original
+                </a>
+               <button
+                  onClick={() => { setRejectModal(documentModal); setDocumentModal(null); setRejectReason(""); setCustomReason(""); }}
+                  className="h-10 px-5 rounded-[10px] text-[14px] font-bold text-error transition-all bg-error/10 hover:bg-error/20"
+                >
+                  Reject
+                </button>
+                <button
+                  onClick={() => { handleApprove(documentModal); setDocumentModal(null); }}
+                  className="h-10 px-6 rounded-[10px] text-[14px] font-bold transition-all bg-success/20 text-success hover:bg-success/30"
+                >
+                  Approve
+                </button>
             </div>
           </div>
         </div>

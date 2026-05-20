@@ -2,30 +2,24 @@ import Link from "next/link";
 import { Download, Heart, Eye } from "lucide-react";
 import { Document } from "@/types";
 
-const TYPE_COLORS: Record<string, { color: string; rgb: string }> = {
-  notes:          { color: "#A855F7", rgb: "168,85,247" },
-  past_questions: { color: "#F59E0B", rgb: "245,158,11" },
-  research:       { color: "#06B6D4", rgb: "6,182,212" },
-  assignment:     { color: "#10B981", rgb: "16,185,129" },
-  seminar:        { color: "#EC4899", rgb: "236,72,153" },
-  textbook:       { color: "#F97316", rgb: "249,115,22" },
-  project:        { color: "#8B5CF6", rgb: "139,92,246" },
-  handout:        { color: "#94A3B8", rgb: "148,163,184" },
-};
+import { CONTENT_TYPES } from "@/constants/departments";
 
-const TYPE_LABELS: Record<string, string> = {
-  notes: "Notes",
-  past_questions: "Past Questions",
-  research: "Research",
-  assignment: "Assignment",
-  seminar: "Seminar",
-  textbook: "Textbook",
-  project: "Project",
-  handout: "Handout",
-};
+function hexToRgb(hex: string): string {
+  const cleanHex = hex.replace('#', '');
+  const r = parseInt(cleanHex.substring(0, 2), 16);
+  const g = parseInt(cleanHex.substring(2, 4), 16);
+  const b = parseInt(cleanHex.substring(4, 6), 16);
+  return `${r},${g},${b}`;
+}
 
 export default function DocumentCard({ doc }: { doc: Document }) {
-  const tc = TYPE_COLORS[doc.contentType] || { color: "#94A3B8", rgb: "148,163,184" };
+  const typeConfig = CONTENT_TYPES.find(t => t.value === doc.contentType) || {
+    label: doc.contentType || "Document",
+    color: "#94A3B8"
+  };
+  const rgb = hexToRgb(typeConfig.color);
+  const tc = { color: typeConfig.color, rgb };
+  const label = typeConfig.label;
 
   return (
     <Link
@@ -52,7 +46,7 @@ export default function DocumentCard({ doc }: { doc: Document }) {
             borderColor: `rgba(${tc.rgb}, 0.25)`,
           }}
         >
-          {TYPE_LABELS[doc.contentType]}
+          {label}
         </span>
         <span className="text-xs font-semibold text-text-muted bg-white/[0.06] rounded-[6px] px-2 py-[3px]">
           {doc.courseCode}

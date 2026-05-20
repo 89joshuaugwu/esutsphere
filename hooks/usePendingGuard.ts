@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import toast from 'react-hot-toast';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 /**
  * Hook to guard actions for pending/suspended users.
@@ -12,6 +14,16 @@ import toast from 'react-hot-toast';
  */
 export function usePendingGuard() {
   const { user } = useAuth();
+  const [disableUserActivity, setDisableUserActivity] = useState(false);
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
+      if (snap.exists()) {
+        setDisableUserActivity(snap.data().disableUserActivity === true);
+      }
+    });
+    return () => unsub();
+  }, []);
 
   const isPending = user?.approvalStatus !== 'approved';
   const isSuspended = user?.approvalStatus === 'rejected' && !!(user as any)?.suspendedBy;
@@ -19,6 +31,24 @@ export function usePendingGuard() {
 
   const guardAction = useCallback(
     (action?: () => void, customMessage?: string): boolean => {
+      const isAdmin = user?.role === 'super_admin' || (user?.role as string) === 'admin';
+      if (disableUserActivity && !isAdmin) {
+        toast.error(
+          '🔒 User actions are temporarily disabled by the administrator.',
+          {
+            duration: 4000,
+            style: {
+              background: '#1E1E35',
+              color: '#F8FAFC',
+              border: '1px solid rgba(245,158,11,0.3)',
+              fontSize: '13px',
+              fontWeight: 500,
+            },
+            icon: '🔒',
+          }
+        );
+        return false;
+      }
       if (isSuspended) {
         toast.error(
           customMessage || '🚫 Your account has been suspended. Contact an admin to resolve this.',
@@ -56,7 +86,7 @@ export function usePendingGuard() {
       if (action) action();
       return true;
     },
-    [isPending, isSuspended]
+    [isPending, isSuspended, disableUserActivity, user]
   );
 
   return { isPending, isSuspended, isRejected, guardAction };
