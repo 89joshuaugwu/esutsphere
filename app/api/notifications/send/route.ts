@@ -173,7 +173,7 @@ async function deliverNotification(opts: {
 
   // 4. Push notification
   if (globalPush && pushEnabled) {
-    await sendPushNotification(app, uid, type, message, data, targetId, targetType);
+    await sendPushNotification(app, uid, type, message, data, targetId, targetType, senderName, senderAvatar);
   }
 
   // 5. Email notification
@@ -184,8 +184,14 @@ async function deliverNotification(opts: {
 
 async function sendPushNotification(
   app: ReturnType<typeof getAdminApp>,
-  uid: string, type: string, message: string,
-  data?: Record<string, string>, targetId?: string, targetType?: string
+  uid: string,
+  type: string,
+  message: string,
+  data?: Record<string, string>,
+  targetId?: string,
+  targetType?: string,
+  senderName?: string,
+  senderAvatar?: string
 ) {
   try {
     const db = getFirestore(app);
@@ -218,13 +224,58 @@ async function sendPushNotification(
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://esutsphere.vercel.app";
 
+    // Format descriptive mature title
+    let displayTitle = "ESUTSphere";
+    switch (type) {
+      case "new_follower":
+        displayTitle = "👥 New Follower";
+        break;
+      case "new_subscriber":
+        displayTitle = "🔔 New Subscriber";
+        break;
+      case "reaction":
+        displayTitle = "❤️ New Reaction";
+        break;
+      case "comment":
+        displayTitle = "💬 New Comment";
+        break;
+      case "reply":
+        displayTitle = "💬 New Reply";
+        break;
+      case "mention":
+        displayTitle = "🏷️ New Mention";
+        break;
+      case "subscribed_upload":
+        displayTitle = "📚 New Material Uploaded";
+        break;
+      case "subscribed_post":
+        displayTitle = "✍️ New Blog Post";
+        break;
+      case "account_approved":
+        displayTitle = "✅ Account Approved";
+        break;
+      case "account_rejected":
+        displayTitle = "❌ Account Update";
+        break;
+    }
+
+    // Format descriptive mature body
+    let bodyText = message;
+    if (senderName && /^[a-z]/.test(message)) {
+      bodyText = `${senderName} ${message}`;
+    }
+
     const response = await messaging.sendEachForMulticast({
       tokens,
-      notification: { title: "ESUTSphere", body: message },
+      notification: {
+        title: displayTitle,
+        body: bodyText,
+      },
       data: { type, targetId: targetId || "", targetType: targetType || "", ...(data || {}) },
       webpush: {
         notification: {
-          icon: "/logo.png",
+          icon: senderAvatar || "/logo.png",
+          image: senderAvatar || undefined,
           badge: "/favicon.png",
           vibrate: [100, 50, 100],
         },

@@ -932,3 +932,93 @@ function chunkArray<T>(arr: T[], size: number): T[][] {
   }
   return chunks;
 }
+
+export async function resolveMentionRecipients(
+  authorId: string,
+  usernames: string[],
+  hasAll: boolean,
+  hasClass: boolean
+): Promise<string[]> {
+  const recipients = new Set<string>();
+
+  try {
+    const author = await getUserByUid(authorId);
+    if (!author) return [];
+
+    const role = author.role as string;
+
+    // 1. Handle @all
+    if (hasAll) {
+      if (role === "super_admin" || role === "admin") {
+        // Super-admin / admin: Gets all users on the platform
+        const usersSnap = await getDocs(collection(db, "users"));
+        usersSnap.docs.forEach(doc => {
+          if (doc.id !== authorId) {
+            recipients.add(doc.id);
+          }
+        });
+      } else if (role === "class_admin") {
+        // Class-admin: Gets all users in their class/department
+        if (author.department && author.currentLevel) {
+          const q = query(
+            collection(db, "users"),
+            where("department", "==", author.department),
+            where("currentLevel", "==", author.currentLevel)
+          );
+          const usersSnap = await getDocs(q);
+          usersSnap.docs.forEach(doc => {
+            if (doc.id !== authorId) {
+              recipients.add(doc.id);
+            }
+          });
+        }
+      } else {
+        // Regular user: Gets all of their followers
+        const q = query(collection(db, "follows"), where("followingId", "==", authorId));
+        const followsSnap = await getDocs(q);
+        followsSnap.docs.forEach(doc => {
+          const followerId = doc.data().followerId;
+          if (followerId && followerId !== authorId) {
+            recipients.add(followerId);
+          }
+        });
+      }
+    }
+
+    // 2. Handle @class
+    if (hasClass) {
+      if (author.department && author.currentLevel) {
+        const q = query(
+          collection(db, "users"),
+          where("department", "==", author.department),
+          where("currentLevel", "==", author.currentLevel)
+        );
+        const usersSnap = await getDocs(q);
+        usersSnap.docs.forEach(doc => {
+          if (doc.id !== authorId) {
+            recipients.add(doc.id);
+          }
+        });
+      }
+    }
+
+    // 3. Handle specific usernames mentioned
+    for (const username of usernames) {
+      const lower = username.toLowerCase();
+      if (lower === "all" || lower === "class") continue;
+
+      const userQ = query(collection(db, "users"), where("username", "==", username), limit(1));
+      const userSnap = await getDocs(userQ);
+      if (!userSnap.empty) {
+        const uid = userSnap.docs[0].id;
+        if (uid !== authorId) {
+          recipients.add(uid);
+        }
+      }
+    }
+  } catch (error) {
+    console.error("Error resolving mention recipients:", error);
+  }
+
+  return Array.from(recipients);
+}

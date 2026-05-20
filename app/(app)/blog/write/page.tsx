@@ -254,6 +254,46 @@ function WriteBlogPageContent() {
         } catch (err) {
           console.error("Failed to notify subscribers of blog post:", err);
         }
+
+        // Check mentions in blog content
+        const blogText = editor.state.doc.textContent;
+        const mentionRegex = /@([a-zA-Z0-9_]+)/g;
+        const matches = [...blogText.matchAll(mentionRegex)];
+        const usernames = [...new Set(matches.map(match => match[1]))];
+        
+        if (usernames.length > 0) {
+          try {
+            const { resolveMentionRecipients } = await import("@/lib/firestore");
+            const hasAll = usernames.some(u => u.toLowerCase() === "all");
+            const hasClass = usernames.some(u => u.toLowerCase() === "class");
+            const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
+            
+            const recipientIds = await resolveMentionRecipients(uid, specificUsernames, hasAll, hasClass);
+            if (recipientIds.length > 0) {
+              fetch("/api/notifications/send", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  type: "mention",
+                  recipientId: recipientIds,
+                  senderId: uid,
+                  senderName: authorName || authorUsername || "Someone",
+                  senderAvatar: authorAvatar,
+                  targetId: docRef.id,
+                  targetType: "blog",
+                  message: "mentioned you in a blog post.",
+                  data: {
+                    blogSlug: slug,
+                    senderUsername: authorUsername || "",
+                  },
+                }),
+              }).catch((err) => console.error("Error triggering blog post mention notification:", err));
+            }
+          } catch (err) {
+            console.error("Failed to resolve mention recipients for blog post:", err);
+          }
+        }
+
         toast.success("Blog published successfully!", { id: "blog-publish" });
       }
 

@@ -218,6 +218,7 @@ export default function DashboardPage() {
   const [dynStats, setDynStats] = useState({
     uploadsCount: 0,
     followersCount: 0,
+    subscribersCount: 0,
   });
 
   useEffect(() => {
@@ -228,15 +229,18 @@ export default function DashboardPage() {
         const { getCountFromServer, query, collection, where } = await import("firebase/firestore");
         const uploadsQ = query(collection(db, "documents"), where("uploaderId", "==", uid));
         const followersQ = query(collection(db, "follows"), where("followingId", "==", uid));
+        const subscribersQ = query(collection(db, "subscriptions"), where("targetId", "==", uid));
         
-        const [uploadsSnap, followersSnap] = await Promise.all([
+        const [uploadsSnap, followersSnap, subscribersSnap] = await Promise.all([
           getCountFromServer(uploadsQ),
-          getCountFromServer(followersQ)
+          getCountFromServer(followersQ),
+          getCountFromServer(subscribersQ)
         ]);
 
         setDynStats({
           uploadsCount: uploadsSnap.data().count,
           followersCount: followersSnap.data().count,
+          subscribersCount: subscribersSnap.data().count,
         });
       } catch (err) {
         console.error("Error fetching dashboard statistics:", err);
@@ -263,8 +267,9 @@ export default function DashboardPage() {
   const stats = [
     { icon: Upload, label: "Uploads", value: dynStats.uploadsCount, gradient: "linear-gradient(90deg, #7C3AED, #A855F7)", iconBg: "rgba(124,58,237,0.12)", iconBorder: "rgba(124,58,237,0.2)" },
     { icon: Users, label: "Followers", value: dynStats.followersCount, gradient: "linear-gradient(90deg, #06B6D4, #22D3EE)", iconBg: "rgba(6,182,212,0.12)", iconBorder: "rgba(6,182,212,0.2)" },
+    { icon: BellIcon, label: "Subscribers", value: dynStats.subscribersCount, gradient: "linear-gradient(90deg, #EC4899, #F43F5E)", iconBg: "rgba(236,72,153,0.12)", iconBorder: "rgba(236,72,153,0.2)" },
     { icon: Download, label: "Downloads", value: user?.totalDownloads || 0, gradient: "linear-gradient(90deg, #F59E0B, #FCD34D)", iconBg: "rgba(245,158,11,0.12)", iconBorder: "rgba(245,158,11,0.2)" },
-    { icon: Sparkles, label: "Points", value: user?.points || 0, gradient: "linear-gradient(90deg, #7C3AED, #06B6D4)", iconBg: "rgba(124,58,237,0.12)", iconBorder: "rgba(124,58,237,0.2)" },
+    { icon: Sparkles, label: "Points", value: user?.points || 0, gradient: "linear-gradient(90deg, #10B981, #34D399)", iconBg: "rgba(16,185,129,0.12)", iconBorder: "rgba(16,185,129,0.2)" },
   ];
 
   const dashTabs: { id: DashTab; label: string; icon: React.ElementType }[] = [
@@ -301,7 +306,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Stats Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
         {stats.map(s => {
           const StatIcon = s.icon;
           const animatedValue = useCountUp(s.value);
@@ -312,10 +317,10 @@ export default function DashboardPage() {
             >
               <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: s.gradient }} />
               <div className="w-9 h-9 md:w-10 md:h-10 rounded-[10px] flex items-center justify-center mb-2.5 md:mb-3" style={{ background: s.iconBg, border: `1px solid ${s.iconBorder}` }}>
-                <StatIcon className="w-[17px] h-[17px] md:w-[19px] md:h-[19px] text-text-muted" />
+                <StatIcon className="w-[17px] h-[17px] md:w-[19px] md:h-[19px] text-text-muted" style={{ color: 'inherit' }} />
               </div>
-              <span className="font-display text-[26px] md:text-[32px] text-text-primary block mb-1 leading-none">{animatedValue.toLocaleString()}</span>
-              <span className="text-[12px] md:text-[13px] font-medium text-text-muted">{s.label}</span>
+              <span className="font-display text-[24px] md:text-[28px] text-text-primary block mb-1 leading-none">{animatedValue.toLocaleString()}</span>
+              <span className="text-[11px] md:text-[12px] font-medium text-text-muted">{s.label}</span>
             </div>
           );
         })}

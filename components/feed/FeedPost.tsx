@@ -48,7 +48,7 @@ export default function FeedPost({ post }: FeedPostProps) {
   const [newComment, setNewComment] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
-  const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
+  const [replyingTo, setReplyingTo] = useState<{ id: string; name: string; authorId?: string } | null>(null);
   const [showMobileReactions, setShowMobileReactions] = useState(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
 
@@ -134,6 +134,28 @@ export default function FeedPost({ post }: FeedPostProps) {
         if (!oldReaction) {
           await updateDoc(postRef, { likesCount: increment(1) });
         }
+
+        // Trigger reaction notification
+        if (post.authorId && post.authorId !== user.uid) {
+          fetch("/api/notifications/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "reaction",
+              recipientId: post.authorId,
+              senderId: user.uid,
+              senderName: user.displayName || user.username || "Someone",
+              senderAvatar: user.profilePicture || "",
+              targetId: post.id,
+              targetType: "post",
+              message: `reacted ${type} to your post.`,
+              data: {
+                reactionType: type,
+                senderUsername: user.username || "",
+              },
+            }),
+          }).catch((err) => console.error("Error triggering reaction notification:", err));
+        }
       }
     } catch (err) {
       console.error("Reaction failed", err);
@@ -181,6 +203,7 @@ export default function FeedPost({ post }: FeedPostProps) {
     }
     if (!newComment.trim()) return;
 
+    const commentText = newComment.trim();
     setIsSubmittingComment(true);
     try {
       const commentData: any = {
@@ -188,7 +211,7 @@ export default function FeedPost({ post }: FeedPostProps) {
         authorName: user.displayName,
         authorUsername: user.username,
         authorAvatar: user.profilePicture || '',
-        content: newComment.trim(),
+        content: commentText,
         createdAt: serverTimestamp()
       };
 
@@ -200,6 +223,61 @@ export default function FeedPost({ post }: FeedPostProps) {
       await updateDoc(doc(db, 'feed', post.id), { commentsCount: increment(1) });
       setNewComment('');
       setReplyingTo(null);
+
+      // Trigger comment/reply notification
+      const recipientId = replyingTo?.authorId || post.authorId;
+      if (recipientId && recipientId !== user.uid) {
+        fetch("/api/notifications/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: replyingTo ? "reply" : "comment",
+            recipientId,
+            senderId: user.uid,
+            senderName: user.displayName || user.username || "Someone",
+            senderAvatar: user.profilePicture || "",
+            targetId: post.id,
+            targetType: "post",
+            message: replyingTo ? "replied to your comment." : "commented on your post.",
+            data: {
+              senderUsername: user.username || "",
+            },
+          }),
+        }).catch((err) => console.error("Error triggering comment/reply notification:", err));
+      }
+
+      // Check mentions in comment content
+      const mentionRegex = /@([a-zA-Z0-9_]+)/g;
+      const matches = [...commentText.matchAll(mentionRegex)];
+      const usernames = [...new Set(matches.map(match => match[1]))];
+
+      if (usernames.length > 0) {
+        const { resolveMentionRecipients } = await import("@/lib/firestore");
+        const hasAll = usernames.some(u => u.toLowerCase() === "all");
+        const hasClass = usernames.some(u => u.toLowerCase() === "class");
+        const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
+
+        const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
+        if (recipientIds.length > 0) {
+          fetch("/api/notifications/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "mention",
+              recipientId: recipientIds,
+              senderId: user.uid,
+              senderName: user.displayName || user.username || "Someone",
+              senderAvatar: user.profilePicture || "",
+              targetId: post.id,
+              targetType: "post",
+              message: "mentioned you in a comment.",
+              data: {
+                senderUsername: user.username || "",
+              },
+            }),
+          }).catch((err) => console.error("Error triggering comment mention notification:", err));
+        }
+      }
     } catch (err) {
       console.error("Comment failed", err);
       toast.error("Failed to post comment");
@@ -569,7 +647,7 @@ export default function FeedPost({ post }: FeedPostProps) {
                     </div>
                     <div className="mt-1.5 ml-2">
                       <button 
-                        onClick={() => setReplyingTo({ id: comment.id, name: comment.authorUsername })}
+                        onClick={() => setReplyingTo({ id: comment.id, name: comment.authorUsername, authorId: comment.authorId })}
                         className="text-[12px] font-bold text-text-muted hover:text-text-primary transition-colors"
                       >
                         Reply
@@ -600,7 +678,7 @@ export default function FeedPost({ post }: FeedPostProps) {
                           </div>
                           <div className="mt-1.5 ml-2">
                             <button 
-                              onClick={() => setReplyingTo({ id: comment.id, name: reply.authorUsername })}
+                              onClick={() => setReplyingTo({ id: comment.id, name: reply.authorUsername, authorId: reply.authorId })}
                               className="text-[11px] font-bold text-text-muted hover:text-text-primary transition-colors"
                             >
                               Reply

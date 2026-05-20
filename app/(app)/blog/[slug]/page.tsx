@@ -157,6 +157,29 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         if (!oldReaction) {
           await updateDoc(postRef, { likesCount: increment(1) });
         }
+
+        // Trigger reaction notification
+        if (post.authorId && post.authorId !== user.uid) {
+          fetch("/api/notifications/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "reaction",
+              recipientId: post.authorId,
+              senderId: user.uid,
+              senderName: user.displayName || user.username || "Someone",
+              senderAvatar: user.profilePicture || "",
+              targetId: post.id,
+              targetType: "blog",
+              message: `reacted ${type} to your blog post.`,
+              data: {
+                reactionType: type,
+                blogSlug: post.slug || "",
+                senderUsername: user.username || "",
+              },
+            }),
+          }).catch((err) => console.error("Error triggering reaction notification:", err));
+        }
       }
     } catch (err) {
       console.error("Reaction failed", err);
@@ -250,33 +273,31 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       const usernames = [...new Set(matches.map(match => match[1]))];
 
       if (usernames.length > 0) {
-        const { query, where, getDocs, limit } = await import("firebase/firestore");
-        for (const username of usernames) {
-          const userQ = query(collection(db, "users"), where("username", "==", username), limit(1));
-          const userSnap = await getDocs(userQ);
-          if (!userSnap.empty) {
-            const mentionedUid = userSnap.docs[0].id;
-            if (mentionedUid !== user.uid) {
-              fetch("/api/notifications/send", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  type: "mention",
-                  recipientId: mentionedUid,
-                  senderId: user.uid,
-                  senderName: user.displayName || user.username || "Someone",
-                  senderAvatar: user.profilePicture || "",
-                  targetId: post.id,
-                  targetType: "blog",
-                  message: "mentioned you in a blog post comment.",
-                  data: {
-                    blogSlug: post.slug || "",
-                    senderUsername: user.username || "",
-                  },
-                }),
-              }).catch((err) => console.error("Error triggering blog mention notification:", err));
-            }
-          }
+        const { resolveMentionRecipients } = await import("@/lib/firestore");
+        const hasAll = usernames.some(u => u.toLowerCase() === "all");
+        const hasClass = usernames.some(u => u.toLowerCase() === "class");
+        const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
+
+        const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
+        if (recipientIds.length > 0) {
+          fetch("/api/notifications/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "mention",
+              recipientId: recipientIds,
+              senderId: user.uid,
+              senderName: user.displayName || user.username || "Someone",
+              senderAvatar: user.profilePicture || "",
+              targetId: post.id,
+              targetType: "blog",
+              message: "mentioned you in a blog post comment.",
+              data: {
+                blogSlug: post.slug || "",
+                senderUsername: user.username || "",
+              },
+            }),
+          }).catch((err) => console.error("Error triggering blog mention notification:", err));
         }
       }
     } catch (err) {

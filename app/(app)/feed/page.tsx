@@ -232,31 +232,31 @@ export default function FeedPage() {
         const matches = [...postData.content.matchAll(mentionRegex)];
         const usernames = [...new Set(matches.map(match => match[1]))];
         
-        const { query, where, getDocs, limit } = await import("firebase/firestore");
-        for (const username of usernames) {
-          const userQ = query(collection(db, "users"), where("username", "==", username), limit(1));
-          const userSnap = await getDocs(userQ);
-          if (!userSnap.empty) {
-            const mentionedUid = userSnap.docs[0].id;
-            if (mentionedUid !== user.uid) {
-              fetch("/api/notifications/send", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  type: "mention",
-                  recipientId: mentionedUid,
-                  senderId: user.uid,
-                  senderName: user.displayName || user.username || "Someone",
-                  senderAvatar: user.profilePicture || "",
-                  targetId: newDocRef.id,
-                  targetType: "post",
-                  message: "mentioned you in a post.",
-                  data: {
-                    senderUsername: user.username || "",
-                  },
-                }),
-              }).catch((err) => console.error("Error triggering mention notification:", err));
-            }
+        if (usernames.length > 0) {
+          const { resolveMentionRecipients } = await import("@/lib/firestore");
+          const hasAll = usernames.some(u => u.toLowerCase() === "all");
+          const hasClass = usernames.some(u => u.toLowerCase() === "class");
+          const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
+          
+          const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
+          if (recipientIds.length > 0) {
+            fetch("/api/notifications/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                type: "mention",
+                recipientId: recipientIds,
+                senderId: user.uid,
+                senderName: user.displayName || user.username || "Someone",
+                senderAvatar: user.profilePicture || "",
+                targetId: newDocRef.id,
+                targetType: "post",
+                message: "mentioned you in a post.",
+                data: {
+                  senderUsername: user.username || "",
+                },
+              }),
+            }).catch((err) => console.error("Error triggering mention notification:", err));
           }
         }
       }
