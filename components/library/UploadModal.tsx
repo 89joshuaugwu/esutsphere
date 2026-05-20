@@ -62,7 +62,7 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
       const { collection, addDoc, Timestamp } = await import("firebase/firestore");
       const { db } = await import("@/lib/firebase");
       
-      await addDoc(collection(db, "documents"), {
+      const docRef = await addDoc(collection(db, "documents"), {
         title,
         description,
         fileUrl: uploadedUrls[0],
@@ -96,6 +96,14 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       });
+
+      // Notify subscribers in background
+      try {
+        const { notifySubscribersOfUpload } = await import("@/lib/firestore");
+        notifySubscribersOfUpload(user.uid, user.displayName, docRef.id, title);
+      } catch (err) {
+        console.error("Failed to notify subscribers of upload:", err);
+      }
 
       setProgress(100);
       setStep(3);

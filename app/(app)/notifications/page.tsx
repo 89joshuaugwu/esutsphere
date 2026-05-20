@@ -147,7 +147,7 @@ export default function NotificationsPage() {
                   <div
                     key={notif.id}
                     onClick={() => handleNotifClick(notif)}
-                    className={`flex items-start gap-3 px-4 py-3.5 cursor-pointer transition-all hover:bg-white/[0.03] ${
+                    className={`flex items-start gap-3 px-4 py-3.5 cursor-pointer transition-all hover:bg-white/[0.03] group ${
                       i < group.notifications.length - 1 ? "border-b border-white/[0.05]" : ""
                     } ${!notif.isRead ? "bg-brand/[0.04]" : ""}`}
                   >

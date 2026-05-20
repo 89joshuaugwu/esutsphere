@@ -430,7 +430,7 @@ export default function FeedPost({ post }: FeedPostProps) {
       )}
 
       {/* Reactions + Actions Bar */}
-      <div className="flex items-center gap-0.5 md:gap-1 pt-3 border-t border-white/[0.05] overflow-x-auto no-scrollbar -mx-1 px-1">
+      <div className="flex items-center gap-0.5 md:gap-1 pt-3 border-t border-white/[0.05] overflow-visible -mx-1 px-1">
         {/* Facebook-style Reactions */}
         <div className="relative group/reactions flex items-center">
           <button

@@ -231,7 +231,7 @@ function WriteBlogPageContent() {
         await updateDoc(doc(db, "posts", editPostId), payload);
         toast.success("Blog updated successfully!", { id: "blog-publish" });
       } else {
-        await addDoc(collection(db, "posts"), {
+        const docRef = await addDoc(collection(db, "posts"), {
           ...payload,
           slug,
           authorId: uid,
@@ -247,6 +247,13 @@ function WriteBlogPageContent() {
           createdAt: Timestamp.now(),
           publishedAt: Timestamp.now(),
         });
+        // Notify subscribers in background
+        try {
+          const { notifySubscribersOfPost } = await import("@/lib/firestore");
+          notifySubscribersOfPost(uid, authorName, docRef.id, title.trim());
+        } catch (err) {
+          console.error("Failed to notify subscribers of blog post:", err);
+        }
         toast.success("Blog published successfully!", { id: "blog-publish" });
       }
 

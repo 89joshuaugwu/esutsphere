@@ -467,6 +467,171 @@ export async function isFollowing(followerId: string, followingId: string): Prom
   }
 }
 
+// ─── SUBSCRIPTIONS (Bell notifications) ──────────────────────────
+
+export async function toggleSubscription(
+  subscriberId: string,
+  targetId: string,
+  currentlySub: boolean,
+  notifyOn?: { uploads: boolean; blogPosts: boolean }
+) {
+  try {
+    const subId = `${subscriberId}_${targetId}`;
+    const subRef = doc(db, 'subscriptions', subId);
+    const batch = writeBatch(db);
+
+    if (currentlySub) {
+      batch.delete(subRef);
+    } else {
+      batch.set(subRef, {
+        id: subId,
+        subscriberId,
+        targetId,
+        notifyOn: notifyOn || { uploads: true, blogPosts: true },
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      
+      // Ensure they also follow this user
+      const followId = `${subscriberId}_${targetId}`;
+      const followRef = doc(db, 'follows', followId);
+      const followSnap = await getDoc(followRef);
+      if (!followSnap.exists()) {
+        batch.set(followRef, {
+          id: followId,
+          followerId: subscriberId,
+          followingId: targetId,
+          createdAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'users', subscriberId), { followingCount: increment(1) });
+        batch.update(doc(db, 'users', targetId), { followersCount: increment(1) });
+      }
+    }
+
+    await batch.commit();
+  } catch (error) {
+    console.error('Error toggling subscription:', error);
+    throw error;
+  }
+}
+
+export async function getSubscription(subscriberId: string, targetId: string) {
+  try {
+    const subId = `${subscriberId}_${targetId}`;
+    const snap = await getDoc(doc(db, 'subscriptions', subId));
+    if (snap.exists()) {
+      return snap.data() as {
+        id: string;
+        subscriberId: string;
+        targetId: string;
+        notifyOn: { uploads: boolean; blogPosts: boolean };
+      };
+    }
+    return null;
+  } catch (error) {
+    console.error('Error getting subscription:', error);
+    return null;
+  }
+}
+
+export async function updateSubscriptionPrefs(
+  subscriberId: string,
+  targetId: string,
+  notifyOn: { uploads: boolean; blogPosts: boolean }
+) {
+  try {
+    const subId = `${subscriberId}_${targetId}`;
+    await updateDoc(doc(db, 'subscriptions', subId), {
+      notifyOn,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error('Error updating subscription preferences:', error);
+    throw error;
+  }
+}
+
+export async function getSubscribers(targetId: string, contentType: 'uploads' | 'blogPosts') {
+  try {
+    const q = query(
+      collection(db, 'subscriptions'),
+      where('targetId', '==', targetId),
+      where(`notifyOn.${contentType}`, '==', true)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map(d => d.data().subscriberId as string);
+  } catch (error) {
+    console.error('Error getting subscribers:', error);
+    return [];
+  }
+}
+
+export async function notifySubscribersOfUpload(
+  uploaderId: string,
+  uploaderName: string,
+  docId: string,
+  docTitle: string
+) {
+  try {
+    const subscriberIds = await getSubscribers(uploaderId, 'uploads');
+    if (subscriberIds.length === 0) return;
+
+    const sender = await getUserByUid(uploaderId);
+    if (!sender) return;
+
+    await fetch('/api/notifications/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'subscribed_upload',
+        recipientId: subscriberIds,
+        senderId: uploaderId,
+        senderName: uploaderName,
+        senderAvatar: sender.profilePicture || "",
+        targetId: docId,
+        targetType: 'document',
+        message: `uploaded a new document: "${docTitle}"`,
+        data: { docTitle },
+      }),
+    });
+  } catch (err) {
+    console.error("Failed to notify subscribers of upload:", err);
+  }
+}
+
+export async function notifySubscribersOfPost(
+  authorId: string,
+  authorName: string,
+  postId: string,
+  postTitle: string
+) {
+  try {
+    const subscriberIds = await getSubscribers(authorId, 'blogPosts');
+    if (subscriberIds.length === 0) return;
+
+    const sender = await getUserByUid(authorId);
+    if (!sender) return;
+
+    await fetch('/api/notifications/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'subscribed_post',
+        recipientId: subscriberIds,
+        senderId: authorId,
+        senderName: authorName,
+        senderAvatar: sender.profilePicture || "",
+        targetId: postId,
+        targetType: 'post',
+        message: `published a new blog post: "${postTitle}"`,
+        data: { postTitle },
+      }),
+    });
+  } catch (err) {
+    console.error("Failed to notify subscribers of post:", err);
+  }
+}
+
 // ─── BOOKMARKS ───────────────────────────────────────────────────
 
 export async function toggleBookmark(
@@ -543,7 +708,10 @@ async function triggerNotification(opts: {
         targetId: opts.targetId || "",
         targetType: opts.targetType || "",
         message: opts.message,
-        data: opts.data || {},
+        data: {
+          ...opts.data,
+          senderUsername: sender.username || "",
+        },
       }),
     });
   } catch (err) {

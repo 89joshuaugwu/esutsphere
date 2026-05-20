@@ -24,6 +24,7 @@ export interface AppNotification {
   senderId?: string;
   senderName?: string;
   senderAvatar?: string;
+  senderUsername?: string;
   type: NotificationType;
   message: string;
   targetId?: string;
@@ -111,7 +112,7 @@ export function getNotificationLink(notif: AppNotification): string {
       return "/onboarding/pending";
     case "new_follower":
     case "new_subscriber":
-      return notif.senderId ? `/profile/${notif.senderId}` : "/dashboard";
+      return notif.senderUsername ? `/profile/${notif.senderUsername}` : "/dashboard";
     case "reaction":
     case "comment":
     case "reply":

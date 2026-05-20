@@ -2,7 +2,7 @@
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { MapPin, Calendar, MessageCircle, Camera, Upload, PenLine, Heart, Download, Eye, FileText, LogIn, UserPlus, Loader2, UserX, Hash, X } from "lucide-react";
+import { MapPin, Calendar, MessageCircle, Camera, Upload, PenLine, Heart, Download, Eye, FileText, LogIn, UserPlus, Loader2, UserX, Hash, X, Bell, BellOff, ChevronDown } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserByUsername, toggleFollow, isFollowing } from "@/lib/firestore";
 import type { User, FeedPostData, Document as LibraryDocument, Post } from "@/types";
@@ -34,6 +34,9 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   // Data states
   const [isFollowingUser, setIsFollowingUser] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  const [subPrefs, setSubPrefs] = useState<{ uploads: boolean; blogPosts: boolean } | null>(null);
+  const [showSubDropdown, setShowSubDropdown] = useState(false);
+  const [subLoading, setSubLoading] = useState(false);
   const [feeds, setFeeds] = useState<FeedPostData[]>([]);
   const [uploads, setUploads] = useState<LibraryDocument[]>([]);
   const [posts, setPosts] = useState<any[]>([]);
@@ -80,10 +83,20 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     if (username) fetchProfile();
   }, [username]);
 
-  // Check follow status when profile loads
+  // Check follow and subscription status when profile loads
   useEffect(() => {
     if (user && profile) {
       isFollowing(user.uid, profile.uid).then(setIsFollowingUser);
+      
+      import("@/lib/firestore").then(({ getSubscription }) => {
+        getSubscription(user.uid, profile.uid).then((sub) => {
+          if (sub) {
+            setSubPrefs(sub.notifyOn || { uploads: true, blogPosts: true });
+          } else {
+            setSubPrefs(null);
+          }
+        });
+      });
     }
   }, [user, profile]);
 
@@ -127,6 +140,14 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       const currentlyFollowing = await isFollowing(user.uid, profile.uid);
       await toggleFollow(user.uid, profile.uid);
       setIsFollowingUser(!currentlyFollowing);
+      
+      // If unfollowing, unsubscribe from bell notifications too
+      if (currentlyFollowing && subPrefs !== null) {
+        const { toggleSubscription } = await import("@/lib/firestore");
+        await toggleSubscription(user.uid, profile.uid, true);
+        setSubPrefs(null);
+      }
+
       setProfile(prev => prev ? { 
         ...prev, 
         followersCount: (prev.followersCount || 0) + (currentlyFollowing ? -1 : 1) 
@@ -136,6 +157,51 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       toast.error("Failed to update follow status");
     } finally {
       setFollowLoading(false);
+    }
+  };
+
+  const handleSubscribeToggle = async () => {
+    if (!user || !profile) return;
+    setSubLoading(true);
+    try {
+      const { toggleSubscription } = await import("@/lib/firestore");
+      const currentlySub = subPrefs !== null;
+      
+      await toggleSubscription(user.uid, profile.uid, currentlySub);
+      
+      if (currentlySub) {
+        setSubPrefs(null);
+        toast.success("Unsubscribed from notifications");
+      } else {
+        const defaults = { uploads: true, blogPosts: true };
+        setSubPrefs(defaults);
+        setIsFollowingUser(true);
+        // Increment followersCount if not already following
+        if (!isFollowingUser) {
+          setProfile(prev => prev ? { 
+            ...prev, 
+            followersCount: (prev.followersCount || 0) + 1 
+          } : prev);
+        }
+        toast.success("Subscribed to notifications!");
+      }
+    } catch (err) {
+      toast.error("Failed to update subscription");
+    } finally {
+      setSubLoading(false);
+    }
+  };
+
+  const handleSubPrefChange = async (type: "uploads" | "blogPosts", enabled: boolean) => {
+    if (!user || !profile || !subPrefs) return;
+    try {
+      const { updateSubscriptionPrefs } = await import("@/lib/firestore");
+      const newPrefs = { ...subPrefs, [type]: enabled };
+      await updateSubscriptionPrefs(user.uid, profile.uid, newPrefs);
+      setSubPrefs(newPrefs);
+      toast.success("Subscription updated");
+    } catch (err) {
+      toast.error("Failed to update preferences");
     }
   };
 
@@ -257,6 +323,83 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
               >
                 {followLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : (isFollowingUser ? "Following" : "Follow")}
               </button>
+
+              {isFollowingUser && (
+                <div className="relative">
+                  <button
+                    onClick={() => setShowSubDropdown(!showSubDropdown)}
+                    disabled={subLoading}
+                    className={`h-[38px] px-3 rounded-full text-sm font-bold border border-white/10 transition-all flex items-center gap-1.5 ${
+                      subPrefs !== null
+                        ? "bg-brand/10 text-brand-light hover:bg-brand/20 border-brand/20"
+                        : "bg-white/[0.04] text-text-muted hover:text-text-primary hover:bg-white/[0.08]"
+                    }`}
+                    title="Notification Preferences"
+                  >
+                    {subLoading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : subPrefs !== null ? (
+                      <Bell className="w-4 h-4 fill-current text-brand-light" />
+                    ) : (
+                      <BellOff className="w-4 h-4" />
+                    )}
+                    <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+                  </button>
+
+                  {showSubDropdown && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowSubDropdown(false)} />
+                      <div className="absolute right-0 mt-2 w-[220px] bg-[#16162A] border border-white/10 rounded-2xl p-3 shadow-[0_8px_30px_rgb(0,0,0,0.5)] z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                        <div className="px-2 py-1.5 border-b border-white/[0.06] mb-1.5">
+                          <p className="text-[11px] font-bold text-text-disabled uppercase tracking-wider">Bell Notifications</p>
+                        </div>
+                        {subPrefs === null ? (
+                          <button
+                            onClick={() => {
+                              handleSubscribeToggle();
+                              setShowSubDropdown(false);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-text-primary hover:bg-white/[0.06] flex items-center gap-2 transition-colors"
+                          >
+                            <Bell className="w-4 h-4 text-brand-light" /> Subscribe
+                          </button>
+                        ) : (
+                          <div className="space-y-1">
+                            <label className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-colors">
+                              <span className="text-sm font-medium text-text-primary">New Uploads</span>
+                              <input
+                                type="checkbox"
+                                checked={subPrefs.uploads}
+                                onChange={(e) => handleSubPrefChange("uploads", e.target.checked)}
+                                className="w-4 h-4 text-brand bg-white/10 border-white/20 rounded focus:ring-brand"
+                              />
+                            </label>
+                            <label className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-colors">
+                              <span className="text-sm font-medium text-text-primary">New Blog Posts</span>
+                              <input
+                                type="checkbox"
+                                checked={subPrefs.blogPosts}
+                                onChange={(e) => handleSubPrefChange("blogPosts", e.target.checked)}
+                                className="w-4 h-4 text-brand bg-white/10 border-white/20 rounded focus:ring-brand"
+                              />
+                            </label>
+                            <div className="h-px bg-white/[0.06] my-1.5" />
+                            <button
+                              onClick={() => {
+                                handleSubscribeToggle();
+                                setShowSubDropdown(false);
+                              }}
+                              className="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-error hover:bg-error/10 flex items-center gap-2 transition-colors"
+                            >
+                              <BellOff className="w-4 h-4 text-error" /> Unsubscribe
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>

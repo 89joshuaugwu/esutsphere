@@ -107,6 +107,7 @@ async function deliverNotification(opts: {
     senderId: senderId || null,
     senderName: senderName || null,
     senderAvatar: senderAvatar || null,
+    senderUsername: data?.senderUsername || null,
     type,
     message,
     targetId: targetId || null,
@@ -117,19 +118,66 @@ async function deliverNotification(opts: {
   });
 
   // 2. Fetch user preferences
-  const prefDoc = await db.doc(`users/${uid}/preferences/notifications`).get();
-  const prefs = prefDoc.exists ? prefDoc.data() : null;
-  const globalPush = prefs?.pushEnabled !== false;
-  const globalEmail = prefs?.emailEnabled !== false;
-  const typePrefs = prefs?.types?.[type] || TYPE_DEFAULTS[type] || { push: false, email: false };
+  const userDoc = await db.doc(`users/${uid}`).get();
+  const userData = userDoc.exists ? userDoc.data() : null;
+  const prefs = userData?.notificationPreferences || {};
+  const globalPush = true; // master push toggle: we check if user registered token
+  const globalEmail = prefs.emailNotifications !== false; // default true unless explicitly disabled
 
-  // 3. Push notification
-  if (globalPush && typePrefs.push) {
+  // 3. Map backend type to frontend settings key
+  let prefKey: string | null = null;
+  switch (type) {
+    case "new_follower":
+    case "new_subscriber":
+      prefKey = "newFollowers";
+      break;
+    case "reaction":
+    case "comment_like":
+      prefKey = "reactions";
+      break;
+    case "comment":
+      prefKey = "comments";
+      break;
+    case "reply":
+      prefKey = "replies";
+      break;
+    case "mention":
+      prefKey = "mentions";
+      break;
+    case "subscribed_upload":
+    case "subscribed_post":
+      prefKey = "newUploads";
+      break;
+  }
+
+  const typeDefault = TYPE_DEFAULTS[type] || { push: false, email: false };
+  let pushEnabled = typeDefault.push;
+
+  if (prefKey) {
+    const userPreference = prefs[prefKey];
+    if (typeof userPreference === "boolean") {
+      pushEnabled = userPreference;
+    } else {
+      // Fallback to dashboard default settings if not explicitly configured in db
+      const dashboardDefaults: Record<string, boolean> = {
+        newFollowers: true,
+        reactions: true,
+        comments: true,
+        replies: true,
+        mentions: true,
+        newUploads: false,
+      };
+      pushEnabled = dashboardDefaults[prefKey] ?? typeDefault.push;
+    }
+  }
+
+  // 4. Push notification
+  if (globalPush && pushEnabled) {
     await sendPushNotification(app, uid, type, message, data, targetId, targetType);
   }
 
-  // 4. Email notification
-  if (globalEmail && typePrefs.email) {
+  // 5. Email notification
+  if (globalEmail && typeDefault.email) {
     await sendEmailNotification(uid, type, message, data, senderName, db);
   }
 }
