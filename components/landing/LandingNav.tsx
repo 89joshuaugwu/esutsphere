@@ -1,9 +1,8 @@
 "use client";
-
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, X, Bell, Home, BookOpen, Compass, PenLine, ArrowRight, LogIn, LayoutDashboard, Info } from "lucide-react";
+import { Menu, X, Bell, Home, BookOpen, Compass, PenLine, ArrowRight, LogIn, LayoutDashboard, Info, Phone } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useAuth } from "@/hooks/useAuth";
 import Logo from "@/components/ui/Logo";
@@ -14,6 +13,7 @@ const NAV_LINKS = [
   { label: "Explore", href: "/explore", icon: Compass },
   { label: "Blog", href: "/blog", icon: PenLine },
   { label: "About", href: "/about", icon: Info },
+  { label: "Contact", href: "/contact", icon: Phone },
 ];
 
 export default function LandingNav() {

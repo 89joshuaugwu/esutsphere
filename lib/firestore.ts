@@ -439,14 +439,29 @@ export async function toggleFollow(followerId: string, followingId: string): Pro
       await batch.commit();
 
       // Trigger Notification
-      triggerNotification({
-        type: 'new_follower',
-        recipientId: followingId,
-        senderId: followerId,
-        message: 'started following your profile.',
-        targetId: followerId,
-        targetType: 'user',
-      });
+      try {
+        const followerDoc = await getDoc(doc(db, 'users', followerId));
+        const followerData = followerDoc.exists() ? followerDoc.data() : null;
+        fetch('/api/notifications/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'new_follower',
+            recipientId: followingId,
+            senderId: followerId,
+            senderName: followerData?.displayName || followerData?.username || 'Someone',
+            senderAvatar: followerData?.profilePicture || '',
+            message: 'started following your profile.',
+            targetId: followerId,
+            targetType: 'user',
+            data: {
+              senderUsername: followerData?.username || '',
+            }
+          }),
+        }).catch(err => console.error('Failed to send follow notification:', err));
+      } catch (err) {
+        console.error('Error sending follow notification:', err);
+      }
 
       return true;
     }

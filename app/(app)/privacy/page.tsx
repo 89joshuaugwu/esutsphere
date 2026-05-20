@@ -1,73 +1,70 @@
 "use client";
-import { Shield, Eye, Lock, Globe } from "lucide-react";
+
+import Footer from "@/components/landing/Footer";
+import { ShieldAlert, Eye, Lock, Globe } from "lucide-react";
 
 export default function PrivacyPage() {
   return (
-    <div className="max-w-[800px] mx-auto px-4 py-8 md:py-12 space-y-10" style={{ animation: "card-enter 0.5s ease both" }}>
-      {/* Header */}
-      <div className="border-b border-white/[0.08] pb-6 space-y-2">
-        <h1 className="font-display text-[32px] md:text-[40px] text-text-primary leading-tight">
-          Privacy Policy
-        </h1>
-        <p className="text-xs text-text-disabled uppercase font-bold tracking-wider">
-          Last Updated: May 20, 2026
+    <div className="flex flex-col min-h-screen">
+      {/* ── Header ─────────────────────────────────────────── */}
+      <section className="relative overflow-hidden py-16 sm:py-20 border-b border-white/[0.06]">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-brand/10 rounded-full blur-[40px] pointer-events-none" />
+        <div className="max-w-[800px] mx-auto text-center px-4 relative z-10">
+          <h1 className="font-display text-[32px] sm:text-[46px] text-text-primary leading-tight mb-4">
+            Privacy Policy
+          </h1>
+          <p className="text-sm text-text-muted">Last Updated: May 20, 2026</p>
+        </div>
+      </section>
+
+      {/* ── Content ────────────────────────────────────────── */}
+      <section className="py-16 max-w-[760px] mx-auto px-5 w-full text-text-secondary leading-[26px]">
+        <p className="text-base mb-8">
+          Welcome to ESUTSphere. We take your privacy very seriously. This policy describes how we collect, store, process, and protect your information when you use our platform.
         </p>
-      </div>
 
-      {/* Intro */}
-      <p className="text-[14.5px] text-text-secondary leading-relaxed">
-        At ESUTSphere, we take your trust and privacy extremely seriously. This Privacy Policy details exactly how we collect, protect, process, and respect your personal information when you use our educational social network.
-      </p>
-
-      {/* Grid Features */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        {[
-          { icon: Eye, title: "Transparency", desc: "No hidden tracking or dark-patterns. You possess absolute control over your visibility states." },
-          { icon: Lock, title: "Verification Safety", desc: "Student letters and documents uploaded for account validation are permanently deleted post-moderation." },
-          { icon: Shield, title: "Zero Ads", desc: "We never monetize or lease your profiles, logs, or feed activities to third-party advertisers." },
-        ].map((item, idx) => (
-          <div key={idx} className="bg-white/[0.02] border border-white/[0.06] rounded-xl p-4 space-y-2.5">
-            <div className="w-8 h-8 rounded-lg bg-brand/10 text-brand-light flex items-center justify-center">
-              <item.icon className="w-4 h-4" />
-            </div>
-            <h3 className="text-sm font-bold text-text-primary">{item.title}</h3>
-            <p className="text-xs text-text-muted leading-relaxed">{item.desc}</p>
+        <div className="space-y-10">
+          <div>
+            <h2 className="text-[20px] font-bold text-text-primary mb-3 flex items-center gap-2">
+              <Eye className="w-5 h-5 text-brand-light" /> 1. Information We Collect
+            </h2>
+            <p className="text-sm">
+              We collect your ESUT student portal verification files (verification document, matriculation/JAMB registration number, department, level) to verify your student status. We also collect basic profile info like username, email address, bio, and any academic resources, blogs, and posts you submit.
+            </p>
           </div>
-        ))}
-      </div>
 
-      {/* Main Text Content */}
-      <div className="space-y-6 text-sm text-text-secondary leading-relaxed">
-        <section className="space-y-2">
-          <h2 className="text-base font-bold text-text-primary">1. Information We Collect</h2>
-          <p>
-            When registering, we collect your full name, institutional email address (e.g., student@esut.edu.ng), academic department, level, and password credentials. Optionally, you can supply profile pictures and social media links.
-          </p>
-          <p>
-            For validation purposes, we securely collect verification documents (such as admission letters or student IDs). Once an admin confirms or declines verification, these documents are promptly deleted.
-          </p>
-        </section>
+          <div>
+            <h2 className="text-[20px] font-bold text-text-primary mb-3 flex items-center gap-2">
+              <Globe className="w-5 h-5 text-cyan" /> 2. How We Use Your Information
+            </h2>
+            <p className="text-sm">
+              We use your info solely to manage student authentication, restrict access to verified students, compile the resource library index, manage class notifications, and personalize your experience on the academic feed. We do not sell or monetize your data.
+            </p>
+          </div>
 
-        <section className="space-y-2">
-          <h2 className="text-base font-bold text-text-primary">2. How We Use Your Data</h2>
-          <p>
-            We process your information to maintain a clean academic directory, display posts inside custom class feeds, customize notifications, and route platform security updates. Your specific level and department are used strictly to curate the appropriate study guides.
-          </p>
-        </section>
+          <div>
+            <h2 className="text-[20px] font-bold text-text-primary mb-3 flex items-center gap-2">
+              <Lock className="w-5 h-5 text-warning" /> 3. Data Protection and Security
+            </h2>
+            <p className="text-sm">
+              All student verification documents are protected by strict backend rules and are only accessible by verified platform Administrators for approval processing. We use industry-standard Firebase security mechanisms to prevent unauthorized access.
+            </p>
+          </div>
 
-        <section className="space-y-2">
-          <h2 className="text-base font-bold text-text-primary">3. Data Sharing & Security</h2>
-          <p>
-            ESUTSphere implements multi-layered encryption protocols alongside Firebase security guidelines to safeguard your data assets. We never sell, lease, or distribute your account info. Academic documents uploaded to the public library are attributed exclusively to your custom username.
-          </p>
-        </section>
+          <div>
+            <h2 className="text-[20px] font-bold text-text-primary mb-3 flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-error" /> 4. Cookies & Tracking
+            </h2>
+            <p className="text-sm">
+              We use browser local storage and secure session cookies only to keep you logged in and preserve your light/dark mode preference.
+            </p>
+          </div>
+        </div>
+      </section>
 
-        <section className="space-y-2">
-          <h2 className="text-base font-bold text-text-primary">4. Your Rights & Options</h2>
-          <p>
-            You retain absolute command over your profile. You may modify your notifications preference configuration, edit biography fields, or delete your entire profile and its connected assets by filing an account termination request directly inside the Site Help form.
-          </p>
-        </section>
+      {/* ── Footer ─────────────────────────────────────────── */}
+      <div className="mt-auto">
+        <Footer />
       </div>
     </div>
   );

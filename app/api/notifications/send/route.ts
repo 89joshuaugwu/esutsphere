@@ -267,15 +267,20 @@ async function sendPushNotification(
 
     const response = await messaging.sendEachForMulticast({
       tokens,
-      notification: {
+      data: {
+        type,
         title: displayTitle,
         body: bodyText,
+        senderAvatar: senderAvatar || "/logo.png",
+        targetId: targetId || "",
+        targetType: targetType || "",
+        ...(data || {})
       },
-      data: { type, targetId: targetId || "", targetType: targetType || "", ...(data || {}) },
       webpush: {
         notification: {
+          title: displayTitle,
+          body: bodyText,
           icon: senderAvatar || "/logo.png",
-          image: senderAvatar || undefined,
           badge: "/favicon.png",
           vibrate: [100, 50, 100],
         },

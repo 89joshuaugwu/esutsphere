@@ -276,7 +276,6 @@ export default function FeedPage() {
       return;
     }
     try {
-      const { toggleFollow } = await import("@/lib/firestore");
       const isFollowing = await toggleFollow(user.uid, targetUserId);
       if (isFollowing) {
         setFollowingIds(prev => [...prev, targetUserId]);
@@ -399,7 +398,12 @@ export default function FeedPage() {
                   <span className="text-[11px] text-text-disabled truncate block">{u.department || "General"}</span>
                 </div>
                 <button
-                  onClick={() => handleFollowToggle(u.id)}
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleFollowToggle(u.id);
+                  }}
                   className={`h-7 px-3 rounded-full border text-xs font-semibold transition-all shrink-0 ${
                     followingIds.includes(u.id)
                       ? "bg-white/[0.08] border-white/[0.12] text-text-secondary hover:bg-white/[0.15]"
