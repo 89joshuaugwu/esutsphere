@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Mail, Phone, MapPin, Send, MessageSquare, Sparkles } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Mail, Phone, MapPin, Send, MessageSquare } from "lucide-react";
 import Footer from "@/components/landing/Footer";
 import toast from "react-hot-toast";
+import { db } from "@/lib/firebase";
+import { doc, onSnapshot } from "firebase/firestore";
 
 export default function ContactPage() {
   const [name, setName] = useState("");
@@ -11,6 +13,27 @@ export default function ContactPage() {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Dynamic database-connected contact state
+  const [contactDetails, setContactDetails] = useState({
+    email: "support@esutsphere.com",
+    phone: "+234 812 345 6789",
+    location: "Enugu State University of Science and Technology, Agbani Campus, Enugu State, Nigeria",
+  });
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setContactDetails({
+          email: data.contactEmail || "support@esutsphere.com",
+          phone: data.contactPhone || "+234 812 345 6789",
+          location: data.contactLocation || "Enugu State University of Science and Technology, Agbani Campus, Enugu State, Nigeria",
+        });
+      }
+    });
+    return () => unsub();
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,27 +82,33 @@ export default function ContactPage() {
           <div className="flex flex-col gap-6">
             <h2 className="text-xl font-bold text-text-primary mb-2">Contact Details</h2>
             
-            <div className="bg-white/[0.02] border border-white/[0.05] rounded-2xl p-5 flex items-start gap-4 hover:border-brand/30 transition-all">
-              <div className="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 flex items-center justify-center text-brand-light shrink-0">
+            <a 
+              href={`mailto:${contactDetails.email}`}
+              className="bg-white/[0.02] border border-white/[0.05] rounded-2xl p-5 flex items-start gap-4 hover:border-brand/30 transition-all cursor-pointer group"
+            >
+              <div className="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 flex items-center justify-center text-brand-light shrink-0 group-hover:scale-110 transition-transform">
                 <Mail className="w-5 h-5" />
               </div>
               <div>
                 <h4 className="text-sm font-semibold text-text-primary mb-1">Email Support</h4>
-                <p className="text-sm text-text-secondary">support@esutsphere.com</p>
+                <p className="text-sm text-text-secondary group-hover:text-brand-light transition-colors">{contactDetails.email}</p>
                 <p className="text-xs text-text-muted mt-1">Average response time: &lt; 12 hours</p>
               </div>
-            </div>
+            </a>
 
-            <div className="bg-white/[0.02] border border-white/[0.05] rounded-2xl p-5 flex items-start gap-4 hover:border-cyan/30 transition-all">
-              <div className="w-10 h-10 rounded-xl bg-cyan/10 border border-cyan/20 flex items-center justify-center text-cyan-light shrink-0">
+            <a 
+              href={`tel:${contactDetails.phone}`}
+              className="bg-white/[0.02] border border-white/[0.05] rounded-2xl p-5 flex items-start gap-4 hover:border-cyan/30 transition-all cursor-pointer group"
+            >
+              <div className="w-10 h-10 rounded-xl bg-cyan/10 border border-cyan/20 flex items-center justify-center text-cyan-light shrink-0 group-hover:scale-110 transition-transform">
                 <Phone className="w-5 h-5" />
               </div>
               <div>
                 <h4 className="text-sm font-semibold text-text-primary mb-1">Phone Number</h4>
-                <p className="text-sm text-text-secondary">+234 812 345 6789</p>
+                <p className="text-sm text-text-secondary group-hover:text-cyan-light transition-colors">{contactDetails.phone}</p>
                 <p className="text-xs text-text-muted mt-1">Mon - Fri, 9:00 AM - 5:00 PM</p>
               </div>
-            </div>
+            </a>
 
             <div className="bg-white/[0.02] border border-white/[0.05] rounded-2xl p-5 flex items-start gap-4 hover:border-warning/30 transition-all">
               <div className="w-10 h-10 rounded-xl bg-warning/10 border border-warning/20 flex items-center justify-center text-warning shrink-0">
@@ -88,8 +117,7 @@ export default function ContactPage() {
               <div>
                 <h4 className="text-sm font-semibold text-text-primary mb-1">Campus Location</h4>
                 <p className="text-sm text-text-secondary leading-relaxed">
-                  Enugu State University of Science and Technology,<br />
-                  Agbani Campus, Enugu State, Nigeria
+                  {contactDetails.location}
                 </p>
               </div>
             </div>

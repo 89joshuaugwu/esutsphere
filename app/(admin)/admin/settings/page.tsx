@@ -26,6 +26,17 @@ export default function AdminSettingsPage() {
   const [disableUserActivity, setDisableUserActivity] = useState(false);
   const [logoutAllUsers, setLogoutAllUsers] = useState(false);
 
+  // Footer Social Settings
+  const [footerWebsite, setFooterWebsite] = useState("");
+  const [footerTwitter, setFooterTwitter] = useState("");
+  const [footerLinkedin, setFooterLinkedin] = useState("");
+  const [footerEmail, setFooterEmail] = useState("");
+
+  // Contact Page Settings
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactLocation, setContactLocation] = useState("");
+
   const handleAdvertUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -61,6 +72,17 @@ export default function AdminSettingsPage() {
         setShowAdvert(data.showAdvert ?? false);
         setDisableUserActivity(data.disableUserActivity ?? false);
         setLogoutAllUsers(data.logoutAllUsers ?? false);
+
+        // Fetch socials
+        setFooterWebsite(data.footerWebsite ?? "");
+        setFooterTwitter(data.footerTwitter ?? "");
+        setFooterLinkedin(data.footerLinkedin ?? "");
+        setFooterEmail(data.footerEmail ?? "");
+
+        // Fetch contact details
+        setContactPhone(data.contactPhone ?? "");
+        setContactEmail(data.contactEmail ?? "");
+        setContactLocation(data.contactLocation ?? "");
       }
     });
     return () => unsub();
@@ -417,6 +439,99 @@ export default function AdminSettingsPage() {
                 placeholder="admin@esutsphere.com, dev@esutsphere.com"
                 className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
               />
+            </div>
+          </div>
+        </div>
+
+        {/* Footer & Contact Configuration */}
+        <div className="rounded-2xl overflow-hidden" style={{ background: "rgba(15,15,26,0.8)", border: "1px solid rgba(255,255,255,0.07)" }}>
+          <div className="px-[22px] py-[18px] text-[15px] font-bold text-text-primary" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+            Footer Socials & Contact Page Configuration
+          </div>
+          <div className="p-[22px] space-y-4">
+            <h3 className="text-xs font-bold text-brand-light uppercase tracking-wider mb-2">Footer Social Links</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-[13px] text-text-muted mb-1.5 block">Website URL</label>
+                <input
+                  type="text"
+                  value={footerWebsite}
+                  onChange={(e) => setFooterWebsite(e.target.value)}
+                  onBlur={() => updateSetting("footerWebsite", footerWebsite)}
+                  placeholder="https://esutsphere.com"
+                  className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+              </div>
+              <div>
+                <label className="text-[13px] text-text-muted mb-1.5 block">Twitter / X Link</label>
+                <input
+                  type="text"
+                  value={footerTwitter}
+                  onChange={(e) => setFooterTwitter(e.target.value)}
+                  onBlur={() => updateSetting("footerTwitter", footerTwitter)}
+                  placeholder="https://x.com/esutsphere"
+                  className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+              </div>
+              <div>
+                <label className="text-[13px] text-text-muted mb-1.5 block">LinkedIn Link</label>
+                <input
+                  type="text"
+                  value={footerLinkedin}
+                  onChange={(e) => setFooterLinkedin(e.target.value)}
+                  onBlur={() => updateSetting("footerLinkedin", footerLinkedin)}
+                  placeholder="https://linkedin.com/company/esutsphere"
+                  className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+              </div>
+              <div>
+                <label className="text-[13px] text-text-muted mb-1.5 block">Footer Social Email</label>
+                <input
+                  type="email"
+                  value={footerEmail}
+                  onChange={(e) => setFooterEmail(e.target.value)}
+                  onBlur={() => updateSetting("footerEmail", footerEmail)}
+                  placeholder="socials@esutsphere.com"
+                  className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+              </div>
+            </div>
+
+            <h3 className="text-xs font-bold text-cyan-light uppercase tracking-wider pt-4 mb-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>Contact Details</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-[13px] text-text-muted mb-1.5 block">Support Phone Number</label>
+                <input
+                  type="text"
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  onBlur={() => updateSetting("contactPhone", contactPhone)}
+                  placeholder="+234 812 345 6789"
+                  className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+              </div>
+              <div>
+                <label className="text-[13px] text-text-muted mb-1.5 block">Support Email Address</label>
+                <input
+                  type="email"
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  onBlur={() => updateSetting("contactEmail", contactEmail)}
+                  placeholder="support@esutsphere.com"
+                  className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="text-[13px] text-text-muted mb-1.5 block">Physical Campus Location</label>
+                <input
+                  type="text"
+                  value={contactLocation}
+                  onChange={(e) => setContactLocation(e.target.value)}
+                  onBlur={() => updateSetting("contactLocation", contactLocation)}
+                  placeholder="Enugu State University of Science and Technology, Agbani Campus, Enugu, Nigeria"
+                  className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+              </div>
             </div>
           </div>
         </div>
