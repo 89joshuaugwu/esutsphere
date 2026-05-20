@@ -1,5 +1,5 @@
 "use client";
-import { use, useState, useEffect } from "react";
+import { use, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowLeft, Calendar, Clock, Eye, Heart, MessageCircle, Bookmark, Share2, Flame, Lightbulb, Laugh } from "lucide-react";
 import { POST_CATEGORIES } from "@/constants/departments";
@@ -265,13 +265,66 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     return `${Math.floor(diff / 86400)}d ago`;
   };
 
+  const [showMentions, setShowMentions] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionResults, setMentionResults] = useState<any[]>([]);
+  const [cursorPos, setCursorPos] = useState(0);
+  const commentTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const handleTextareaChange = async (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setNewComment(val);
+
+    const el = e.target;
+    const cursor = el.selectionStart;
+    setCursorPos(cursor);
+    const textBeforeCursor = val.slice(0, cursor);
+    const words = textBeforeCursor.split(/\s/);
+    const lastWord = words[words.length - 1];
+
+    if (lastWord.startsWith("@") && lastWord.length > 1) {
+      const qText = lastWord.slice(1).toLowerCase();
+      setMentionQuery(qText);
+      setShowMentions(true);
+      try {
+        const { collection, query, where, getDocs, limit } = await import("firebase/firestore");
+        const { db } = await import("@/lib/firebase");
+        const usersRef = collection(db, "users");
+        const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
+        const snap = await getDocs(q);
+        setMentionResults(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (err) {
+        console.error(err);
+      }
+    } else {
+      setShowMentions(false);
+    }
+  };
+
+  const handleMentionSelect = (username: string) => {
+    const textBeforeCursor = newComment.slice(0, cursorPos);
+    const textAfterCursor = newComment.slice(cursorPos);
+    const words = textBeforeCursor.split(/\s/);
+    words.pop(); // Remove typed @query
+    const newTextBefore = words.join(" ") + (words.length > 0 ? " " : "") + `@${username}\u200b `;
+    setNewComment(newTextBefore + textAfterCursor);
+    setShowMentions(false);
+    setTimeout(() => {
+      if (commentTextareaRef.current) {
+        commentTextareaRef.current.focus();
+        const newCursorPos = newTextBefore.length;
+        commentTextareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
+      }
+    }, 10);
+  };
+
   const renderContentWithMentions = (text: string) => {
     if (!text) return null;
-    const parts = text.split(/(@\w+)/g);
+    const parts = text.split(/(@\w+\u200b)/g);
     return parts.map((part, i) => {
-      if (part.startsWith('@')) {
-        const username = part.slice(1);
-        return <Link onClick={(e) => e.stopPropagation()} key={i} href={`/profile/${username}`} className="text-brand-light hover:underline font-medium">{part}</Link>;
+      if (part.startsWith('@') && part.endsWith('\u200b')) {
+        const username = part.slice(1, -1);
+        return <Link onClick={(e) => e.stopPropagation()} key={i} href={`/profile/${username}`} className="text-brand-light hover:underline font-medium">{part.slice(0, -1)}</Link>;
       }
       return <span key={i}>{part}</span>;
     });
@@ -421,34 +474,34 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
       {/* ── Reaction Bar ──────────────────────────────────── */}
       <div className="max-w-[800px] mx-auto px-5 md:px-10 pb-6">
-        <div className="bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[14px] p-3.5 flex items-center gap-1.5 flex-wrap">
+        <div className="bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[14px] p-3 md:p-3.5 flex items-center gap-1.5 flex-wrap">
           {REACTION_CONFIG.map(({ type, emoji, activeClass }) => (
             <button
               key={type}
               onClick={() => handleReaction(type)}
-              className={`flex items-center gap-[7px] px-3.5 py-2 rounded-full border text-[13px] font-medium transition-all select-none
+              className={`flex items-center gap-[4px] sm:gap-[7px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-full border text-xs sm:text-[13px] font-medium transition-all select-none
                 ${activeReaction === type 
                   ? activeClass 
                   : 'bg-white/[0.04] border-white/[0.08] text-text-muted hover:bg-white/[0.08] hover:border-white/[0.14]'
                 }
               `}
             >
-              <span className="text-[17px]">{emoji}</span>
-              <span className="font-semibold min-w-[18px]">{type === 'like' ? likesCount : ''}</span>
+              <span className="text-base sm:text-[17px]">{emoji}</span>
+              <span className="font-semibold min-w-[14px] sm:min-w-[18px]">{type === 'like' ? likesCount : ''}</span>
             </button>
           ))}
-          <div className="w-px h-6 bg-white/[0.08] mx-0.5" />
-          <div className="ml-auto flex gap-2">
+          <div className="hidden sm:block w-px h-6 bg-white/[0.08] mx-0.5" />
+          <div className="ml-auto flex gap-2 shrink-0">
             <button 
               onClick={handleBookmark}
-              className={`w-[38px] h-[38px] rounded-[9px] border flex items-center justify-center transition-all
+              className={`w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-[9px] border flex items-center justify-center transition-all
                 ${isBookmarked ? 'bg-gold/10 border-gold/20 text-gold' : 'bg-white/[0.04] border-white/[0.08] text-text-muted hover:bg-white/[0.08] hover:text-text-primary'}
               `}
             >
-              <Bookmark className="w-4 h-4" fill={isBookmarked ? 'currentColor' : 'none'} />
+              <Bookmark className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill={isBookmarked ? 'currentColor' : 'none'} />
             </button>
-            <button onClick={() => handleShare()} className="w-[38px] h-[38px] rounded-[9px] bg-white/[0.04] border border-white/[0.08] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all">
-              <Share2 className="w-4 h-4" />
+            <button onClick={() => handleShare()} className="w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-[9px] bg-white/[0.04] border border-white/[0.08] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all">
+              <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
         </div>
@@ -473,12 +526,30 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
                 <span className="text-xs font-bold text-text-muted">{user?.displayName?.[0]?.toUpperCase() || '?'}</span>
               )}
             </div>
-            <div className="flex-1 flex gap-2">
+             <div className="flex-1 flex flex-col sm:flex-row gap-2 relative">
+              {showMentions && mentionResults.length > 0 && (
+                <div className="absolute bottom-full left-0 mb-2 z-[250] w-[240px] bg-[#16162A] border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[160px] overflow-y-auto">
+                  {mentionResults.map(u => (
+                    <div 
+                      key={u.id}
+                      onClick={() => handleMentionSelect(u.username)}
+                      className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-white/[0.04] transition-colors border-b border-white/[0.04] last:border-0"
+                    >
+                      <img src={u.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-bold text-text-primary truncate">{u.displayName}</p>
+                        <p className="text-[10px] text-text-muted truncate">@{u.username}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               <textarea
+                ref={commentTextareaRef}
                 value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                placeholder="Add a comment..."
-                className="flex-1 min-h-[48px] max-h-[120px] bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] focus:min-h-[72px] transition-all resize-none placeholder:text-text-disabled leading-[22px]"
+                onChange={handleTextareaChange}
+                placeholder="Add a comment... (use @ to mention)"
+                className="flex-1 min-h-[48px] max-h-[120px] bg-white/[0.04] border border-white/10 rounded-xl px-4 py-3 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] focus:min-h-[72px] transition-all resize-none placeholder:text-text-disabled leading-[22px] w-full"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -489,7 +560,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
               <button 
                 onClick={handleCommentSubmit}
                 disabled={!newComment.trim() || isSubmittingComment}
-                className="h-10 px-4 rounded-[9px] bg-brand text-white text-[13px] font-semibold shrink-0 hover:bg-brand-light transition-colors self-end disabled:opacity-50"
+                className="h-10 px-4 rounded-[9px] bg-brand text-white text-[13px] font-semibold shrink-0 hover:bg-brand-light transition-colors self-end sm:self-end disabled:opacity-50"
               >
                 Post
               </button>

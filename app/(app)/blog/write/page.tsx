@@ -55,14 +55,16 @@ function WriteBlogPageContent() {
   const [allowedDepartments, setAllowedDepartments] = useState<string[]>([]);
   const [allowedLevels, setAllowedLevels] = useState<string[]>([]);
 
+  const extensions = useMemo(() => [
+    StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+    Placeholder.configure({ placeholder: "Start writing your campus story..." }),
+    Underline,
+    TLink.configure({ openOnClick: false }),
+  ], []);
+
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
-      Placeholder.configure({ placeholder: "Start writing your campus story..." }),
-      Underline,
-      TLink.configure({ openOnClick: false }),
-    ],
+    extensions,
     content: "",
     onUpdate: () => forceUpdate(n => n + 1),
     onSelectionUpdate: () => forceUpdate(n => n + 1),

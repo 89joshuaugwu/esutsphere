@@ -158,7 +158,7 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
     const textAfterCursor = content.slice(cursorPos);
     const words = textBeforeCursor.split(/\s/);
     words.pop(); // Remove the typed @query
-    const newTextBefore = words.join(" ") + (words.length > 0 ? " " : "") + `@${username} `;
+    const newTextBefore = words.join(" ") + (words.length > 0 ? " " : "") + `@${username}\u200b `;
     setContent(newTextBefore + textAfterCursor);
     setShowMentions(false);
     if (textareaRef.current) {
