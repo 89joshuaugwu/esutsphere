@@ -343,16 +343,46 @@ export default function FeedPost({ post }: FeedPostProps) {
     const words = textBeforeCursor.split(/\s/);
     const lastWord = words[words.length - 1];
 
-    if (lastWord.startsWith("@") && lastWord.length > 1) {
+    if (lastWord.startsWith("@") && lastWord.length >= 1) {
       const qText = lastWord.slice(1).toLowerCase();
       setMentionQuery(qText);
       setShowMentions(true);
       try {
         const usersRef = collection(db, "users");
         const { limit } = await import("firebase/firestore");
-        const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
-        const snap = await getDocs(q);
-        setMentionResults(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        
+        let fetchedUsers: any[] = [];
+        if (qText) {
+          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } else {
+          const q = query(usersRef, limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        }
+
+        const matches: any[] = [];
+        if ("all".startsWith(qText)) {
+          matches.push({
+            id: "special-all",
+            username: "all",
+            displayName: "📢 Mention Everyone",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=all",
+            isSpecial: true
+          });
+        }
+        if ("class".startsWith(qText)) {
+          matches.push({
+            id: "special-class",
+            username: "class",
+            displayName: "👥 Mention Class/Level",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=class",
+            isSpecial: true
+          });
+        }
+
+        setMentionResults([...matches, ...fetchedUsers.filter(u => u.username !== "all" && u.username !== "class")]);
       } catch (err) {
         console.error(err);
       }
@@ -616,7 +646,7 @@ export default function FeedPost({ post }: FeedPostProps) {
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="bg-[#16162A] w-full sm:w-[500px] h-[85vh] sm:h-[600px] sm:max-h-[90vh] rounded-t-[20px] sm:rounded-[20px] flex flex-col shadow-2xl border border-white/10"
+            className="bg-bg-surface-2 w-full sm:w-[500px] h-[85vh] sm:h-[600px] sm:max-h-[90vh] rounded-t-[20px] sm:rounded-[20px] flex flex-col shadow-2xl border border-white/10"
             onClick={e => e.stopPropagation()}
           >
             {/* Header */}
@@ -705,7 +735,7 @@ export default function FeedPost({ post }: FeedPostProps) {
             </div>
 
             {/* Comment Form */}
-            <div className="p-4 border-t border-white/10 bg-[#16162A] shrink-0 pb-[calc(76px+env(safe-area-inset-bottom))] sm:pb-4">
+            <div className="p-4 border-t border-white/10 bg-bg-surface-2 shrink-0 pb-[calc(76px+env(safe-area-inset-bottom))] sm:pb-4">
               <form onSubmit={handleCommentSubmit} className="flex flex-col gap-2">
                 {replyingTo && (
                   <div className="flex items-center justify-between bg-brand/10 border border-brand/20 px-3 py-1.5 rounded-lg text-[12px] text-brand-light font-medium w-full max-w-full animate-in fade-in zoom-in duration-200">
@@ -725,7 +755,7 @@ export default function FeedPost({ post }: FeedPostProps) {
                   </div>
                   <div className="flex-1 flex items-end gap-2 bg-white/[0.03] border border-white/[0.08] rounded-[14px] p-2 focus-within:border-brand/50 focus-within:bg-brand/[0.02] transition-colors relative">
                     {showMentions && mentionResults.length > 0 && (
-                      <div className="absolute bottom-full left-0 mb-2 z-[250] w-[240px] bg-[#16162A] border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[160px] overflow-y-auto">
+                      <div className="absolute bottom-full left-0 mb-2 z-[250] w-[240px] bg-bg-surface-3 border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[160px] overflow-y-auto">
                         {mentionResults.map(u => (
                           <div 
                             key={u.id}

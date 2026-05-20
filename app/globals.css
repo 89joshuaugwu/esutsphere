@@ -207,8 +207,18 @@ body {
 [data-theme="light"] .bg-\[\#0F0F1A\],
 [data-theme="light"] .bg-\[\#0f0f1a\],
 [data-theme="light"] .bg-\[\#0A0A14\],
-[data-theme="light"] .bg-\[\#111120\] {
+[data-theme="light"] .bg-\[\#111120\],
+[data-theme="light"] .bg-\[\#16162A\],
+[data-theme="light"] .bg-\[\#16162a\],
+[data-theme="light"] .bg-\[\#121220\],
+[data-theme="light"] .bg-\[\#181820\],
+[data-theme="light"] .bg-\[\#1a1a2e\],
+[data-theme="light"] .bg-\[\#1A1A2E\],
+[data-theme="light"] .bg-\[rgba\(20\,20\,38\,0\.7\)\],
+[data-theme="light"] .bg-\[rgba\(18\,18\,32\,0\.7\)\],
+[data-theme="light"] .bg-\[rgba\(22\,22\,42\,0\.5\)\] {
   background-color: #FFFFFF !important;
+  color: #0F172A !important;
 }
 
 /* Token-based bg classes */
@@ -295,6 +305,16 @@ body {
 [data-theme="light"] ::-webkit-scrollbar-track { background: #F1F5F9; }
 [data-theme="light"] ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
 [data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* Auth Left Panel Styling */
+.auth-left-panel {
+  background: linear-gradient(160deg, #0F0F1A 0%, #080810 60%, rgba(124,58,237,0.08) 100%);
+  border-right: 1px solid rgba(255,255,255,0.06);
+}
+[data-theme="light"] .auth-left-panel {
+  background: linear-gradient(160deg, #FFFFFF 0%, #F1F5F9 60%, rgba(124,58,237,0.04) 100%) !important;
+  border-right: 1px solid rgba(0,0,0,0.08) !important;
+}
 
 /* ─── TopNav Notification Bell ────────────────────────────────── */
 @keyframes dot-pulse {

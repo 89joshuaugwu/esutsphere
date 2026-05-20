@@ -269,6 +269,27 @@ export default function FeedPage() {
     }
   };
 
+  const handleFollowToggle = async (targetUserId: string) => {
+    if (!user) {
+      toast.error("Please login to follow users");
+      return;
+    }
+    try {
+      const { toggleFollow } = await import("@/lib/firestore");
+      const isFollowing = await toggleFollow(user.uid, targetUserId);
+      if (isFollowing) {
+        setFollowingIds(prev => [...prev, targetUserId]);
+        toast.success("Followed successfully!");
+      } else {
+        setFollowingIds(prev => prev.filter(id => id !== targetUserId));
+        toast.success("Unfollowed successfully!");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to update follow status");
+    }
+  };
+
   const tabs: { id: FeedTab; label: string; icon: React.ElementType }[] = [
     { id: "for-you", label: "For You", icon: Sparkles },
     { id: "following", label: "Following", icon: Users },
@@ -376,8 +397,15 @@ export default function FeedPage() {
                   </Link>
                   <span className="text-[11px] text-text-disabled truncate block">{u.department || "General"}</span>
                 </div>
-                <button className="h-7 px-3 rounded-full bg-brand/[0.12] border border-brand/30 text-brand-light text-xs font-semibold hover:bg-brand/[0.22] transition-all shrink-0">
-                  Follow
+                <button
+                  onClick={() => handleFollowToggle(u.id)}
+                  className={`h-7 px-3 rounded-full border text-xs font-semibold transition-all shrink-0 ${
+                    followingIds.includes(u.id)
+                      ? "bg-white/[0.08] border-white/[0.12] text-text-secondary hover:bg-white/[0.15]"
+                      : "bg-brand/[0.12] border-brand/30 text-brand-light hover:bg-brand/[0.22]"
+                  }`}
+                >
+                  {followingIds.includes(u.id) ? "Following" : "Follow"}
                 </button>
               </div>
             ))}

@@ -308,11 +308,7 @@ export default function LoginPage() {
       )}
       {/* ── Left Panel — Brand + Stats (Desktop) ────────────── */}
       <div
-        className="hidden sm:flex sm:w-[45%] flex-col justify-between p-10 lg:p-12 relative overflow-hidden"
-        style={{
-          background: "linear-gradient(160deg, #0F0F1A 0%, #080810 60%, rgba(124,58,237,0.08) 100%)",
-          borderRight: "1px solid rgba(255,255,255,0.06)",
-        }}
+        className="hidden sm:flex sm:w-[45%] flex-col justify-between p-10 lg:p-12 relative overflow-hidden auth-left-panel"
       >
         {/* Background orb */}
         <div className="absolute -bottom-[100px] -right-[100px] w-[350px] h-[350px] rounded-full bg-[radial-gradient(circle,rgba(124,58,237,0.15)_0%,transparent_65%)] blur-[40px] pointer-events-none" />
