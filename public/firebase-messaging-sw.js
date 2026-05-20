@@ -27,11 +27,16 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage(function(payload) {
   console.log('[firebase-messaging-sw.js] Received background message ', payload);
-  const notificationTitle = payload.notification.title;
-  const notificationOptions = {
-    body: payload.notification.body,
-    icon: '/logo.png'
-  };
-
-  self.registration.showNotification(notificationTitle, notificationOptions);
+  
+  // FCM automatically displays notifications if the payload contains the 'notification' property.
+  // To avoid duplicate notifications, only show custom notifications if payload.notification is NOT present.
+  if (!payload.notification) {
+    const notificationTitle = payload.data?.title || 'ESUTSphere';
+    const notificationOptions = {
+      body: payload.data?.body || '',
+      icon: payload.data?.senderAvatar || '/logo.png',
+      data: payload.data
+    };
+    self.registration.showNotification(notificationTitle, notificationOptions);
+  }
 });

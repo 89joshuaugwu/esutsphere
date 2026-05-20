@@ -55,6 +55,98 @@ function WriteBlogPageContent() {
   const [allowedDepartments, setAllowedDepartments] = useState<string[]>([]);
   const [allowedLevels, setAllowedLevels] = useState<string[]>([]);
 
+  const [showMentions, setShowMentions] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [mentionResults, setMentionResults] = useState<any[]>([]);
+  const [mentionPos, setMentionPos] = useState({ top: 0, left: 0 });
+
+  const checkMentions = useCallback(async (editorInstance: any) => {
+    if (!editorInstance) return;
+    const { selection } = editorInstance.state;
+    const from = selection.from;
+    const textBeforeCursor = editorInstance.state.doc.textBetween(Math.max(0, from - 30), from, " ", " ");
+    const words = textBeforeCursor.split(/\s/);
+    const lastWord = words[words.length - 1];
+
+    if (lastWord.startsWith("@") && lastWord.length >= 1) {
+      const qText = lastWord.slice(1).toLowerCase();
+      setMentionQuery(qText);
+      setShowMentions(true);
+      
+      try {
+        const domCoords = editorInstance.view.coordsAtPos(from);
+        const editorEl = editorInstance.view.dom;
+        const rect = editorEl.getBoundingClientRect();
+        setMentionPos({
+          top: domCoords.bottom - rect.top + editorEl.offsetTop,
+          left: domCoords.left - rect.left + editorEl.offsetLeft
+        });
+      } catch (err) {}
+
+      // Fetch users
+      try {
+        const { collection, query, where, getDocs, limit } = await import("firebase/firestore");
+        const usersRef = collection(db, "users");
+        
+        let fetchedUsers: any[] = [];
+        if (qText) {
+          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } else {
+          const q = query(usersRef, limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        }
+
+        const matches: any[] = [];
+        if ("all".startsWith(qText)) {
+          matches.push({
+            id: "special-all",
+            username: "all",
+            displayName: "📢 Mention Everyone",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=all",
+            isSpecial: true
+          });
+        }
+        if ("class".startsWith(qText)) {
+          matches.push({
+            id: "special-class",
+            username: "class",
+            displayName: "👥 Mention Class/Level",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=class",
+            isSpecial: true
+          });
+        }
+
+        setMentionResults([...matches, ...fetchedUsers.filter(u => u.username !== "all" && u.username !== "class")]);
+      } catch (err) {
+        console.error(err);
+      }
+    } else {
+      setShowMentions(false);
+    }
+  }, []);
+
+  const handleMentionSelect = (username: string) => {
+    if (!editor) return;
+    const { selection } = editor.state;
+    const from = selection.from;
+    const textBeforeCursor = editor.state.doc.textBetween(Math.max(0, from - 30), from, " ", " ");
+    const words = textBeforeCursor.split(/\s/);
+    const lastWord = words[words.length - 1];
+    
+    // Calculate the start position of the typed word
+    const startPos = from - lastWord.length;
+    
+    editor.chain()
+      .focus()
+      .insertContentAt({ from: startPos, to: from }, `@${username}\u200b `)
+      .run();
+      
+    setShowMentions(false);
+  };
+
   const extensions = useMemo(() => [
     StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
     Placeholder.configure({ placeholder: "Start writing your campus story..." }),
@@ -66,8 +158,14 @@ function WriteBlogPageContent() {
     immediatelyRender: false,
     extensions,
     content: "",
-    onUpdate: () => forceUpdate(n => n + 1),
-    onSelectionUpdate: () => forceUpdate(n => n + 1),
+    onUpdate: ({ editor: ed }) => {
+      forceUpdate(n => n + 1);
+      checkMentions(ed);
+    },
+    onSelectionUpdate: ({ editor: ed }) => {
+      forceUpdate(n => n + 1);
+      checkMentions(ed);
+    },
     editorProps: {
       attributes: {
         class: "prose prose-invert max-w-none focus:outline-hidden min-h-[400px] px-0 py-6 text-text-secondary text-[15px] leading-[26px]",
@@ -257,17 +355,16 @@ function WriteBlogPageContent() {
 
         // Check mentions in blog content
         const blogText = editor.state.doc.textContent;
+        const hasAll = blogText.includes("@all\u200b") || blogText.includes("@All\u200b");
+        const hasClass = blogText.includes("@class\u200b") || blogText.includes("@Class\u200b");
         const mentionRegex = /@([a-zA-Z0-9_]+)/g;
         const matches = [...blogText.matchAll(mentionRegex)];
         const usernames = [...new Set(matches.map(match => match[1]))];
+        const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
         
-        if (usernames.length > 0) {
+        if (specificUsernames.length > 0 || hasAll || hasClass) {
           try {
             const { resolveMentionRecipients } = await import("@/lib/firestore");
-            const hasAll = usernames.some(u => u.toLowerCase() === "all");
-            const hasClass = usernames.some(u => u.toLowerCase() === "class");
-            const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
-            
             const recipientIds = await resolveMentionRecipients(uid, specificUsernames, hasAll, hasClass);
             if (recipientIds.length > 0) {
               fetch("/api/notifications/send", {
@@ -521,8 +618,36 @@ function WriteBlogPageContent() {
       </div>
 
       {/* Editor Body */}
-      <div className="text-text-primary">
+      <div className="text-text-primary relative">
         <EditorContent editor={editor} />
+        {/* Mentions Dropdown */}
+        {showMentions && mentionResults.length > 0 && (
+          <div 
+            className="absolute z-[250] w-[240px] bg-[#16162A] border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[160px] overflow-y-auto"
+            style={{
+              top: `${mentionPos.top}px`,
+              left: `${mentionPos.left}px`,
+            }}
+          >
+            {mentionResults.map(u => (
+              <div 
+                key={u.id}
+                onMouseDown={(e) => {
+                  // Prevent Tiptap from losing focus before onClick registers
+                  e.preventDefault();
+                }}
+                onClick={() => handleMentionSelect(u.username)}
+                className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-white/[0.04] transition-colors border-b border-white/[0.04] last:border-0"
+              >
+                <img src={u.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[12px] font-bold text-text-primary truncate">{u.displayName}</p>
+                  <p className="text-[10px] text-text-muted truncate">@{u.username}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Status Bar */}

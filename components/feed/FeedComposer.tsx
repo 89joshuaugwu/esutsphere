@@ -134,17 +134,45 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
     const words = textBeforeCursor.split(/\s/);
     const lastWord = words[words.length - 1];
 
-    if (lastWord.startsWith("@") && lastWord.length > 1) {
+    if (lastWord.startsWith("@") && lastWord.length >= 1) {
       const qText = lastWord.slice(1).toLowerCase();
       setMentionQuery(qText);
       setShowMentions(true);
       // Fetch users
       try {
         const usersRef = collection(db, "users");
-        // Simple prefix search trick:
-        const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
-        const snap = await getDocs(q);
-        setMentionResults(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        let fetchedUsers: any[] = [];
+        if (qText) {
+          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } else {
+          const q = query(usersRef, limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        }
+
+        const matches: any[] = [];
+        if ("all".startsWith(qText)) {
+          matches.push({
+            id: "special-all",
+            username: "all",
+            displayName: "📢 Mention Everyone",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=all",
+            isSpecial: true
+          });
+        }
+        if ("class".startsWith(qText)) {
+          matches.push({
+            id: "special-class",
+            username: "class",
+            displayName: "👥 Mention Class/Level",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=class",
+            isSpecial: true
+          });
+        }
+
+        setMentionResults([...matches, ...fetchedUsers.filter(u => u.username !== "all" && u.username !== "class")]);
       } catch (err) {
         console.error(err);
       }

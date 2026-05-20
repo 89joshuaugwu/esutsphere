@@ -268,16 +268,15 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       }
 
       // Check mentions in comment content
+      const hasAll = commentContent.includes("@all\u200b") || commentContent.includes("@All\u200b");
+      const hasClass = commentContent.includes("@class\u200b") || commentContent.includes("@Class\u200b");
       const mentionRegex = /@([a-zA-Z0-9_]+)/g;
       const matches = [...commentContent.matchAll(mentionRegex)];
       const usernames = [...new Set(matches.map(match => match[1]))];
+      const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
 
-      if (usernames.length > 0) {
+      if (specificUsernames.length > 0 || hasAll || hasClass) {
         const { resolveMentionRecipients } = await import("@/lib/firestore");
-        const hasAll = usernames.some(u => u.toLowerCase() === "all");
-        const hasClass = usernames.some(u => u.toLowerCase() === "class");
-        const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
-
         const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
         if (recipientIds.length > 0) {
           fetch("/api/notifications/send", {
@@ -361,7 +360,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     const words = textBeforeCursor.split(/\s/);
     const lastWord = words[words.length - 1];
 
-    if (lastWord.startsWith("@") && lastWord.length > 1) {
+    if (lastWord.startsWith("@") && lastWord.length >= 1) {
       const qText = lastWord.slice(1).toLowerCase();
       setMentionQuery(qText);
       setShowMentions(true);
@@ -369,9 +368,39 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         const { collection, query, where, getDocs, limit } = await import("firebase/firestore");
         const { db } = await import("@/lib/firebase");
         const usersRef = collection(db, "users");
-        const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
-        const snap = await getDocs(q);
-        setMentionResults(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        
+        let fetchedUsers: any[] = [];
+        if (qText) {
+          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } else {
+          const q = query(usersRef, limit(5));
+          const snap = await getDocs(q);
+          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        }
+
+        const matches: any[] = [];
+        if ("all".startsWith(qText)) {
+          matches.push({
+            id: "special-all",
+            username: "all",
+            displayName: "📢 Mention Everyone",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=all",
+            isSpecial: true
+          });
+        }
+        if ("class".startsWith(qText)) {
+          matches.push({
+            id: "special-class",
+            username: "class",
+            displayName: "👥 Mention Class/Level",
+            profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=class",
+            isSpecial: true
+          });
+        }
+
+        setMentionResults([...matches, ...fetchedUsers.filter(u => u.username !== "all" && u.username !== "class")]);
       } catch (err) {
         console.error(err);
       }
@@ -403,6 +432,12 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     return parts.map((part, i) => {
       if (part.startsWith('@') && part.endsWith('\u200b')) {
         const username = part.slice(1, -1);
+        if (username.toLowerCase() === 'all') {
+          return <span key={i} className="text-warning font-semibold">@all</span>;
+        }
+        if (username.toLowerCase() === 'class') {
+          return <span key={i} className="text-cyan font-semibold">@class</span>;
+        }
         return <Link onClick={(e) => e.stopPropagation()} key={i} href={`/profile/${username}`} className="text-brand-light hover:underline font-medium">{part.slice(0, -1)}</Link>;
       }
       return <span key={i}>{part}</span>;

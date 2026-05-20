@@ -247,16 +247,15 @@ export default function FeedPost({ post }: FeedPostProps) {
       }
 
       // Check mentions in comment content
+      const hasAll = commentText.includes("@all\u200b") || commentText.includes("@All\u200b");
+      const hasClass = commentText.includes("@class\u200b") || commentText.includes("@Class\u200b");
       const mentionRegex = /@([a-zA-Z0-9_]+)/g;
       const matches = [...commentText.matchAll(mentionRegex)];
       const usernames = [...new Set(matches.map(match => match[1]))];
+      const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
 
-      if (usernames.length > 0) {
+      if (specificUsernames.length > 0 || hasAll || hasClass) {
         const { resolveMentionRecipients } = await import("@/lib/firestore");
-        const hasAll = usernames.some(u => u.toLowerCase() === "all");
-        const hasClass = usernames.some(u => u.toLowerCase() === "class");
-        const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
-
         const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
         if (recipientIds.length > 0) {
           fetch("/api/notifications/send", {
@@ -385,6 +384,12 @@ export default function FeedPost({ post }: FeedPostProps) {
     return parts.map((part, i) => {
       if (part.startsWith('@') && part.endsWith('\u200b')) {
         const username = part.slice(1, -1);
+        if (username.toLowerCase() === 'all') {
+          return <span key={i} className="text-warning font-semibold">@all</span>;
+        }
+        if (username.toLowerCase() === 'class') {
+          return <span key={i} className="text-cyan font-semibold">@class</span>;
+        }
         return <Link onClick={(e) => e.stopPropagation()} key={i} href={`/profile/${username}`} className="text-brand-light hover:underline font-medium">{part.slice(0, -1)}</Link>;
       }
       return <span key={i}>{part}</span>;

@@ -228,16 +228,15 @@ export default function FeedPage() {
       });
       // Check mentions in the content
       if (postData.content) {
+        const hasAll = postData.content.includes("@all\u200b") || postData.content.includes("@All\u200b");
+        const hasClass = postData.content.includes("@class\u200b") || postData.content.includes("@Class\u200b");
         const mentionRegex = /@([a-zA-Z0-9_]+)/g;
         const matches = [...postData.content.matchAll(mentionRegex)];
         const usernames = [...new Set(matches.map(match => match[1]))];
+        const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
         
-        if (usernames.length > 0) {
+        if (specificUsernames.length > 0 || hasAll || hasClass) {
           const { resolveMentionRecipients } = await import("@/lib/firestore");
-          const hasAll = usernames.some(u => u.toLowerCase() === "all");
-          const hasClass = usernames.some(u => u.toLowerCase() === "class");
-          const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
-          
           const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
           if (recipientIds.length > 0) {
             fetch("/api/notifications/send", {
