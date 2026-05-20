@@ -60,6 +60,7 @@ export default function LandingNav() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  prefetch={true}
                   onClick={() => setActiveLink(link.href)}
                   className={`relative flex items-center gap-1.5 text-[13px] font-medium px-3.5 py-[7px] rounded-full transition-all duration-200 ${
                     isActive
@@ -79,6 +80,7 @@ export default function LandingNav() {
             {isLoggedIn ? (
               <Link
                 href="/dashboard"
+                prefetch={true}
                 className="flex items-center gap-1.5 bg-brand hover:bg-brand-light text-white text-[13px] font-semibold ml-0.5 pl-3.5 pr-4 py-[7px] rounded-full border border-brand-light/40 transition-all duration-200 hover:shadow-[0_0_20px_rgba(124,58,237,0.5)] hover:-translate-y-px"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
@@ -87,6 +89,7 @@ export default function LandingNav() {
             ) : (
               <Link
                 href="/login"
+                prefetch={true}
                 className="flex items-center gap-1.5 bg-brand hover:bg-brand-light text-white text-[13px] font-semibold ml-0.5 pl-3.5 pr-4 py-[7px] rounded-full border border-brand-light/40 transition-all duration-200 hover:shadow-[0_0_20px_rgba(124,58,237,0.5)] hover:-translate-y-px"
               >
                 <LogIn className="w-3.5 h-3.5" />
@@ -136,6 +139,7 @@ export default function LandingNav() {
                     <Link
                       key={link.href}
                       href={link.href}
+                      prefetch={true}
                       onClick={() => { setActiveLink(link.href); setMenuOpen(false); }}
                       className={`flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 ${
                         isActive

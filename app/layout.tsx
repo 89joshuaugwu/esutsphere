@@ -79,7 +79,33 @@ export default function RootLayout({
             </AuthProvider>
           </AuthContextProvider>
         </ThemeProvider>
-        <Toaster position="top-center" />
+        <Toaster 
+          position="top-center" 
+          toastOptions={{
+            style: {
+              background: 'var(--color-bg-surface-2)',
+              color: 'var(--color-text-primary)',
+              border: '1px solid rgba(124, 58, 237, 0.2)',
+              borderRadius: '12px',
+              fontSize: '13.5px',
+              fontWeight: 500,
+              backdropFilter: 'blur(16px)',
+              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.2)',
+            },
+            success: {
+              iconTheme: {
+                primary: '#7C3AED',
+                secondary: '#fff',
+              },
+            },
+            error: {
+              iconTheme: {
+                primary: '#EF4444',
+                secondary: '#fff',
+              },
+            },
+          }}
+        />
       </body>
     </html>
   );

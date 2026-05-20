@@ -6,8 +6,9 @@ import Sidebar from "@/components/layout/Sidebar";
 import BottomTabBar from "@/components/layout/BottomTabBar";
 import LandingNav from "@/components/landing/LandingNav";
 import { useAuth } from "@/hooks/useAuth";
-import { ShieldAlert, Download } from "lucide-react";
+import { ShieldAlert, Download, Wifi, WifiOff, Trophy } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
+import { motion, AnimatePresence } from "motion/react";
 
 export default function AppLayout({
   children,
@@ -64,6 +65,8 @@ export default function AppLayout({
           
           <FCMPermissionBanner />
           <PWAInstallBanner />
+          <ConnectivityBanner />
+          <BadgeMilestonePopup />
 
           {/* Pending user FOMO banner */}
           {isPending && (
@@ -263,5 +266,182 @@ function GlobalAdvertBanner() {
         </a>
       </div>
     </div>
+  );
+}
+
+const BADGE_DATA: Record<string, { emoji: string; name: string; desc: string; color: string; rgb: string }> = {
+  top_contributor: { emoji: "🏆", name: "Top Contributor", desc: "Uploaded 50+ documents", color: "#F59E0B", rgb: "245,158,11" },
+  note_legend:     { emoji: "📝", name: "Note Legend", desc: "500+ downloads on notes", color: "#A855F7", rgb: "168,85,247" },
+  research_king:   { emoji: "🔬", name: "Research King", desc: "10+ research papers", color: "#06B6D4", rgb: "6,182,212" },
+  popular:         { emoji: "⭐", name: "Popular", desc: "1000+ followers", color: "#EC4899", rgb: "236,72,153" },
+  viral_content:   { emoji: "🔥", name: "Viral Content", desc: "Post reached 5000+ views", color: "#F97316", rgb: "249,115,22" },
+  consistent:      { emoji: "📅", name: "Consistent", desc: "Active 30 days straight", color: "#10B981", rgb: "16,185,129" },
+};
+
+function ConnectivityBanner() {
+  const [status, setStatus] = useState<"none" | "offline" | "unstable" | "stable">("none");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleOnline = () => {
+      setStatus("stable");
+      const t = setTimeout(() => {
+        setStatus("none");
+      }, 4000);
+      return () => clearTimeout(t);
+    };
+
+    const handleOffline = () => {
+      setStatus("offline");
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    // Initial check
+    if (!navigator.onLine) {
+      setStatus("offline");
+    }
+
+    // Unstable connection detection
+    const conn = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+    const checkSpeed = () => {
+      if (navigator.onLine) {
+        if (conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g' || conn.rtt > 1200)) {
+          setStatus("unstable");
+        } else if (status === "unstable") {
+          setStatus("stable");
+          setTimeout(() => setStatus("none"), 4000);
+        }
+      }
+    };
+
+    if (conn) {
+      conn.addEventListener("change", checkSpeed);
+    }
+    const speedInterval = setInterval(checkSpeed, 12000);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      if (conn) conn.removeEventListener("change", checkSpeed);
+      clearInterval(speedInterval);
+    };
+  }, []);
+
+  const config = {
+    offline: {
+      bg: "bg-error/10 border-error/20",
+      text: "text-error",
+      bar: "bg-error",
+      message: "No internet connection. Operating offline.",
+      icon: <WifiOff className="w-4.5 h-4.5 text-error shrink-0" />
+    },
+    unstable: {
+      bg: "bg-warning/10 border-warning/20",
+      text: "text-warning",
+      bar: "bg-warning",
+      message: "Unstable connection detected. Pages might load slowly.",
+      icon: <WifiOff className="w-4.5 h-4.5 text-warning animate-pulse shrink-0" />
+    },
+    stable: {
+      bg: "bg-success/10 border-success/20",
+      text: "text-success",
+      bar: "bg-success",
+      message: "Connection restored. Back online!",
+      icon: <Wifi className="w-4.5 h-4.5 text-success shrink-0" />
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {status !== "none" && (
+        <motion.div 
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          className={`mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-2.5 rounded-xl border flex items-center gap-3 relative overflow-hidden transition-all duration-300 ${config[status].bg}`}
+        >
+          <div className={`absolute top-0 left-0 bottom-0 w-1 ${config[status].bar}`} />
+          {config[status].icon}
+          <p className={`text-[12px] font-semibold ${config[status].text}`}>{config[status].message}</p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function BadgeMilestonePopup() {
+  const { user } = useAuth();
+  const [newBadge, setNewBadge] = useState<string | null>(null);
+  const [showPopup, setShowPopup] = useState(false);
+  const prevBadgesRef = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!user) {
+      prevBadgesRef[1]([]);
+      return;
+    }
+    const currentBadges = user.badges || [];
+    const prevBadges = prevBadgesRef[0];
+
+    // Trigger popup when new badge is added dynamically during the session
+    if (prevBadges.length > 0 && currentBadges.length > prevBadges.length) {
+      const newlyEarned = currentBadges.filter(b => !prevBadges.includes(b));
+      if (newlyEarned.length > 0) {
+        setNewBadge(newlyEarned[0]);
+        setShowPopup(true);
+        const timer = setTimeout(() => {
+          setShowPopup(false);
+        }, 6000);
+        return () => clearTimeout(timer);
+      }
+    }
+
+    prevBadgesRef[1](currentBadges);
+  }, [user?.badges]);
+
+  if (!showPopup || !newBadge) return null;
+
+  const details = BADGE_DATA[newBadge] || { emoji: "🏆", name: newBadge.replace("_", " "), desc: "Earning milestone reached!", color: "#7C3AED", rgb: "124,58,237" };
+
+  return (
+    <AnimatePresence>
+      {showPopup && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9, y: 50 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 30 }}
+          className="fixed bottom-20 md:bottom-6 right-4 md:right-8 z-[200] max-w-[320px] w-[calc(100vw-2rem)] rounded-2xl border p-4 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-md overflow-hidden bg-bg-surface-2"
+          style={{ 
+            borderColor: `rgba(${details.rgb}, 0.3)`,
+            boxShadow: `0 10px 40px rgba(${details.rgb}, 0.15)`
+          }}
+        >
+          {/* Top highlight bar */}
+          <div className="absolute top-0 left-0 right-0 h-1" style={{ backgroundColor: details.color }} />
+          
+          <div className="flex items-start gap-3">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0" style={{ backgroundColor: `rgba(${details.rgb}, 0.15)` }}>
+              {details.emoji}
+            </div>
+            <div className="flex-1 min-w-0">
+              <span className="text-[10px] font-bold tracking-[1.5px] uppercase" style={{ color: details.color }}>
+                Milestone Reached!
+              </span>
+              <h4 className="text-sm font-black text-text-primary mt-0.5 truncate">{details.name}</h4>
+              <p className="text-xs text-text-secondary mt-1">{details.desc}</p>
+            </div>
+            <button 
+              onClick={() => setShowPopup(false)}
+              className="text-text-muted hover:text-text-primary transition-colors text-lg font-bold leading-none -mt-1 cursor-pointer"
+            >
+              &times;
+            </button>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
