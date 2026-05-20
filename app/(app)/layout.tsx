@@ -38,7 +38,7 @@ export default function AppLayout({
     );
   }
 
-  const isPublicStatic = ["/about", "/contact"].includes(pathname);
+  const isPublicStatic = ["/about", "/contact", "/privacy", "/terms"].includes(pathname);
 
   // ─── Non-authenticated OR Public Static Page: show landing nav, no sidebar/bottom bar ───
   if (!isLoggedIn || isPublicStatic) {
@@ -258,7 +258,7 @@ function GlobalAdvertBanner() {
         >
           <span className="text-xl leading-none -mt-[2px]">&times;</span>
         </button>
-        <a href={advert.link || "#"} target={advert.link ? "_blank" : "_self"} rel="noreferrer" className="block w-full cursor-pointer group" onClick={e => { if(!advert.link) e.preventDefault(); }}>
+        <a href={advert.link || "#"} target={advert.link ? "_blank" : "_self"} rel="noreferrer" className={`block w-full group ${advert.link ? "cursor-pointer" : "cursor-default"}`} onClick={e => { if(!advert.link) e.preventDefault(); }}>
           <img src={advert.image} alt="Advertisement" className="w-full h-auto object-cover max-h-[70vh] group-hover:scale-[1.02] transition-transform duration-500" />
         </a>
       </div>

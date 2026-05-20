@@ -354,13 +354,13 @@ export default function AdminSettingsPage() {
               )}
             </div>
             <div>
-              <label className="text-[13px] text-text-muted mb-1.5 block">Advert Destination Link</label>
+              <label className="text-[13px] text-text-muted mb-1.5 block">Advert Destination Link <span className="text-[11px] text-text-disabled">(Optional - leave empty for just a flier)</span></label>
               <input
                 type="text"
                 value={advertLink}
                 onChange={(e) => setAdvertLink(e.target.value)}
                 onBlur={() => updateSetting("advertLink", advertLink)}
-                placeholder="https://example.com/promo"
+                placeholder="https://example.com/promo (Optional)"
                 className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
               />
             </div>
