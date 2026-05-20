@@ -250,7 +250,7 @@ function WriteBlogPageContent() {
         // Notify subscribers in background
         try {
           const { notifySubscribersOfPost } = await import("@/lib/firestore");
-          notifySubscribersOfPost(uid, authorName, docRef.id, title.trim());
+          notifySubscribersOfPost(uid, authorName || user.username || "Someone", docRef.id, title.trim());
         } catch (err) {
           console.error("Failed to notify subscribers of blog post:", err);
         }

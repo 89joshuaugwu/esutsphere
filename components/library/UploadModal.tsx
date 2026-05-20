@@ -100,7 +100,7 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
       // Notify subscribers in background
       try {
         const { notifySubscribersOfUpload } = await import("@/lib/firestore");
-        notifySubscribersOfUpload(user.uid, user.displayName, docRef.id, title);
+        notifySubscribersOfUpload(user.uid, user.displayName || user.username || "Someone", docRef.id, title);
       } catch (err) {
         console.error("Failed to notify subscribers of upload:", err);
       }
