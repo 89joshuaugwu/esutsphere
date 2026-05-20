@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Timestamp } from "firebase/firestore";
 import type { FeedPostData } from "@/types";
 import { db } from "@/lib/firebase";
+import { toggleFollow } from "@/lib/firestore";
 import toast from "react-hot-toast";
 
 const now = Timestamp.now();
