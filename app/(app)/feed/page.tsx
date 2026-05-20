@@ -237,20 +237,23 @@ export default function FeedPage() {
           const userQ = query(collection(db, "users"), where("username", "==", username), limit(1));
           const userSnap = await getDocs(userQ);
           if (!userSnap.empty) {
-            const mentionedUser = userSnap.docs[0].data();
-            if (mentionedUser.id !== user.uid) {
+            const mentionedUid = userSnap.docs[0].id;
+            if (mentionedUid !== user.uid) {
               fetch("/api/notifications/send", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   type: "mention",
-                  recipientId: mentionedUser.id,
+                  recipientId: mentionedUid,
                   senderId: user.uid,
                   senderName: user.displayName || user.username || "Someone",
                   senderAvatar: user.profilePicture || "",
                   targetId: newDocRef.id,
                   targetType: "post",
                   message: "mentioned you in a post.",
+                  data: {
+                    senderUsername: user.username || "",
+                  },
                 }),
               }).catch((err) => console.error("Error triggering mention notification:", err));
             }

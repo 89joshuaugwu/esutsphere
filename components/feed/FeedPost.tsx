@@ -49,6 +49,13 @@ export default function FeedPost({ post }: FeedPostProps) {
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
+  const [showMobileReactions, setShowMobileReactions] = useState(false);
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+
+  useEffect(() => {
+    setIsTouchDevice(window.matchMedia('(pointer: coarse)').matches);
+  }, []);
+
   const { user } = useAuth();
 
   const displayContent = post.excerpt || post.content;
@@ -433,9 +440,25 @@ export default function FeedPost({ post }: FeedPostProps) {
       <div className="flex items-center gap-0.5 md:gap-1 pt-3 border-t border-white/[0.05] overflow-visible -mx-1 px-1">
         {/* Facebook-style Reactions */}
         <div className="relative group/reactions flex items-center">
+          {showMobileReactions && (
+            <div 
+              className="fixed inset-0 z-40 bg-transparent" 
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowMobileReactions(false);
+              }}
+            />
+          )}
+
           <button
-            onClick={() => handleReaction(activeReaction || 'like')}
-            className={`flex items-center gap-1.5 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-[12px] md:text-[13px] font-medium transition-all select-none shrink-0
+            onClick={() => {
+              if (isTouchDevice) {
+                setShowMobileReactions(!showMobileReactions);
+              } else {
+                handleReaction(activeReaction || 'like');
+              }
+            }}
+            className={`flex items-center gap-1.5 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-[12px] md:text-[13px] font-medium transition-all select-none shrink-0 relative z-50
               ${activeReaction
                 ? REACTION_CONFIG.find(r => r.type === activeReaction)?.activeClass
                 : 'text-text-muted hover:bg-white/[0.05] hover:text-text-secondary'
@@ -449,12 +472,17 @@ export default function FeedPost({ post }: FeedPostProps) {
             <span className="ml-1 opacity-70">{likesCount > 0 ? likesCount : ''}</span>
           </button>
 
-          {/* Hover popup for reactions */}
-          <div className="absolute bottom-full left-0 mb-1 hidden group-hover/reactions:flex items-center gap-1.5 bg-bg-surface-3 border border-white/[0.12] rounded-full px-2 py-1.5 shadow-[0_4px_24px_rgba(0,0,0,0.6)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+          {/* Reactions popup */}
+          <div className={`absolute bottom-full left-0 mb-1 items-center gap-1.5 bg-bg-surface-3 border border-white/[0.12] rounded-full px-2 py-1.5 shadow-[0_4px_24px_rgba(0,0,0,0.6)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200
+            ${showMobileReactions ? 'flex' : 'hidden md:group-hover/reactions:flex'}
+          `}>
             {REACTION_CONFIG.map(({ type, emoji }) => (
               <button
                 key={type}
-                onClick={() => handleReaction(type)}
+                onClick={() => {
+                  handleReaction(type);
+                  setShowMobileReactions(false);
+                }}
                 className={`w-8 h-8 rounded-full flex items-center justify-center text-xl hover:scale-125 transition-transform origin-bottom ${activeReaction === type ? 'bg-white/[0.1]' : ''}`}
                 title={type}
               >
