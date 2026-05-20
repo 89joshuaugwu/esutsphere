@@ -594,7 +594,7 @@ export default function FeedPost({ post }: FeedPostProps) {
             </div>
 
             {/* Comment Form */}
-            <div className="p-4 border-t border-white/10 bg-[#16162A] shrink-0" style={{ paddingBottom: "calc(16px + env(safe-area-inset-bottom))" }}>
+            <div className="p-4 border-t border-white/10 bg-[#16162A] shrink-0 pb-[calc(76px+env(safe-area-inset-bottom))] sm:pb-4">
               <form onSubmit={handleCommentSubmit} className="flex flex-col gap-2">
                 {replyingTo && (
                   <div className="flex items-center justify-between bg-brand/10 border border-brand/20 px-3 py-1.5 rounded-lg text-[12px] text-brand-light font-medium w-full max-w-full animate-in fade-in zoom-in duration-200">
