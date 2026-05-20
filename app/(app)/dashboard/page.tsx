@@ -242,12 +242,18 @@ export default function DashboardPage() {
           followersCount: followersSnap.data().count,
           subscribersCount: subscribersSnap.data().count,
         });
+
+        // Dynamic points and badges sync
+        import("@/lib/gamification").then(async ({ recalculateUserPointsAndBadges }) => {
+          await recalculateUserPointsAndBadges(uid);
+          refreshUser();
+        });
       } catch (err) {
         console.error("Error fetching dashboard statistics:", err);
       }
     }
     fetchCounts();
-  }, [user]);
+  }, [user, refreshUser]);
 
   useEffect(() => {
     if (user) {

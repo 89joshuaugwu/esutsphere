@@ -57,19 +57,34 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             const feedsQ = query(collection(db, "feed"), where("authorId", "==", fetched.uid));
             const postsQ = query(collection(db, "posts"), where("authorId", "==", fetched.uid));
             const uploadsQ = query(collection(db, "documents"), where("uploaderId", "==", fetched.uid));
-            
             const [feedsSnap, postsSnap, uploadsSnap] = await Promise.all([
               getCountFromServer(feedsQ),
               getCountFromServer(postsQ),
               getCountFromServer(uploadsQ)
             ]);
-            
+
+            const feedsCount = feedsSnap.data().count;
+            const postsCount = postsSnap.data().count;
+            const uploadsCount = uploadsSnap.data().count;
+
             setProfile(prev => prev ? {
               ...prev,
-              feedsCount: feedsSnap.data().count,
-              postsCount: postsSnap.data().count,
-              uploadsCount: uploadsSnap.data().count,
+              feedsCount,
+              postsCount,
+              uploadsCount,
             } : prev);
+
+            // Dynamically recalculate and sync points & badges in database
+            import("@/lib/gamification").then(async ({ recalculateUserPointsAndBadges }) => {
+              const updated = await recalculateUserPointsAndBadges(fetched.uid);
+              if (updated) {
+                setProfile(prev => prev ? {
+                  ...prev,
+                  points: updated.points,
+                  badges: updated.badges as any
+                } : prev);
+              }
+            });
           } catch (err) {
             console.error("Error fetching aggregate counts:", err);
           }

@@ -31,7 +31,7 @@ export default function ExplorePage() {
       try {
         const [docsSnap, usersSnap] = await Promise.all([
           getDocs(query(collection(db, "documents"), orderBy("downloadCount", "desc"), limit(6))),
-          getDocs(query(collection(db, "users"), limit(8))) // Need a real points system to sort contributors properly, for now fetching some users
+          getDocs(query(collection(db, "users"), orderBy("points", "desc"), limit(8)))
         ]);
 
         const docs = docsSnap.docs.map((doc, i) => ({ id: doc.id, ...doc.data(), rank: i + 1 })) as any[];
@@ -161,7 +161,7 @@ export default function ExplorePage() {
                   <p className="text-[11px] text-text-disabled truncate">{u.department}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="font-display text-xl bg-[linear-gradient(135deg,#A855F7,#06B6D4)] bg-clip-text text-transparent block leading-none">{(u.uploadsCount || 0) * 10}</span>
+                  <span className="font-display text-xl bg-[linear-gradient(135deg,#A855F7,#06B6D4)] bg-clip-text text-transparent block leading-none">{u.points || 0}</span>
                   <span className="text-[10px] text-text-disabled">points</span>
                 </div>
               </Link>

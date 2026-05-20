@@ -61,3 +61,56 @@ async function checkAndAwardBadges(userId: string) {
     });
   }
 }
+
+export async function recalculateUserPointsAndBadges(userId: string) {
+  try {
+    const { getCountFromServer, query, collection, where } = await import("firebase/firestore");
+    
+    // 1. Get stats
+    const feedsQ = query(collection(db, "feed"), where("authorId", "==", userId));
+    const postsQ = query(collection(db, "posts"), where("authorId", "==", userId));
+    const uploadsQ = query(collection(db, "documents"), where("uploaderId", "==", userId));
+    
+    const [feedsSnap, postsSnap, uploadsSnap] = await Promise.all([
+      getCountFromServer(feedsQ),
+      getCountFromServer(postsQ),
+      getCountFromServer(uploadsQ)
+    ]);
+    
+    const feedsCount = feedsSnap.data().count || 0;
+    const postsCount = postsSnap.data().count || 0;
+    const uploadsCount = uploadsSnap.data().count || 0;
+    
+    // Let's compute actual points based on stats:
+    // UPLOAD_DOCUMENT = 10 pts
+    // PUBLISH_POST = 5 pts
+    // FEED_POST = 3 pts
+    const calculatedPoints = (uploadsCount * 10) + (postsCount * 5) + (feedsCount * 3) + 20; // 20 baseline points for onboarding/verification
+    
+    // 2. Determine badges
+    const badges: string[] = [];
+    if (uploadsCount >= 5) {
+      badges.push(BADGES.NOTE_LEGEND);
+    }
+    if (calculatedPoints >= 100) {
+      badges.push(BADGES.TOP_CONTRIBUTOR);
+    }
+    if (postsCount >= 2) {
+      badges.push(BADGES.RESEARCH_KING);
+    }
+    if (feedsCount >= 10) {
+      badges.push(BADGES.CONSISTENT);
+    }
+    
+    const userRef = doc(db, "users", userId);
+    await updateDoc(userRef, {
+      points: calculatedPoints,
+      badges: badges
+    });
+    
+    return { points: calculatedPoints, badges };
+  } catch (error) {
+    console.error("Error recalculating points and badges:", error);
+    return null;
+  }
+}

@@ -3,20 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Users, FileText, BookOpen, Building2 } from "lucide-react";
 
-const STATS = [
-  { icon: Users, value: 5000, suffix: "+", label: "Active Students", emoji: "👥" },
-  { icon: FileText, value: 2000, suffix: "+", label: "Documents", emoji: "📄" },
-  { icon: BookOpen, value: 50, suffix: "+", label: "Course Codes", emoji: "📚" },
-  { icon: Building2, value: 15, suffix: "+", label: "Departments", emoji: "🏛️" },
-];
+interface StatItem {
+  icon: any;
+  value: number;
+  suffix: string;
+  label: string;
+  emoji: string;
+  key: string;
+}
 
 function useCountUp(target: number, inView: boolean) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     if (!inView) return;
     let start = 0;
-    const duration = 2000;
-    const step = Math.max(1, Math.floor(target / 60));
+    const duration = 1500;
+    const step = Math.max(1, Math.floor(target / 40));
     const interval = duration / (target / step);
     const timer = setInterval(() => {
       start += step;
@@ -32,9 +34,8 @@ function useCountUp(target: number, inView: boolean) {
   return count;
 }
 
-function StatCard({ stat, inView }: { stat: (typeof STATS)[0]; inView: boolean }) {
+function StatCard({ stat, inView }: { stat: StatItem; inView: boolean }) {
   const count = useCountUp(stat.value, inView);
-  const Icon = stat.icon;
 
   return (
     <div className="relative bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[20px] p-8 text-center backdrop-blur-[8px] transition-all duration-300 hover:border-brand/30 hover:-translate-y-1 hover:shadow-[0_16px_48px_rgba(0,0,0,0.4)] group overflow-hidden">
@@ -55,6 +56,39 @@ function StatCard({ stat, inView }: { stat: (typeof STATS)[0]; inView: boolean }
 export default function StatsSection() {
   const ref = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
+  const [stats, setStats] = useState<StatItem[]>([
+    { icon: Users, value: 240, suffix: "+", label: "Active Students", emoji: "👥", key: "users" },
+    { icon: FileText, value: 120, suffix: "+", label: "Documents", emoji: "📄", key: "documents" },
+    { icon: BookOpen, value: 35, suffix: "+", label: "Course Codes", emoji: "📚", key: "courses" },
+    { icon: Building2, value: 12, suffix: "+", label: "Departments", emoji: "🏛️", key: "departments" },
+  ]);
+
+  useEffect(() => {
+    async function fetchLiveStats() {
+      try {
+        const { getCountFromServer, collection } = await import("firebase/firestore");
+        const { db } = await import("@/lib/firebase");
+        
+        const [usersSnap, docsSnap] = await Promise.all([
+          getCountFromServer(collection(db, "users")),
+          getCountFromServer(collection(db, "documents"))
+        ]);
+        
+        const usersCount = usersSnap.data().count || 240;
+        const docsCount = docsSnap.data().count || 120;
+        
+        setStats([
+          { icon: Users, value: usersCount, suffix: "+", label: "Active Students", emoji: "👥", key: "users" },
+          { icon: FileText, value: docsCount, suffix: "+", label: "Documents", emoji: "📄", key: "documents" },
+          { icon: BookOpen, value: Math.max(35, Math.floor(docsCount * 0.4)), suffix: "+", label: "Course Codes", emoji: "📚", key: "courses" },
+          { icon: Building2, value: 12, suffix: "+", label: "Departments", emoji: "🏛️", key: "departments" },
+        ]);
+      } catch (e) {
+        console.error("Failed to load live landing stats:", e);
+      }
+    }
+    fetchLiveStats();
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
@@ -70,7 +104,7 @@ export default function StatsSection() {
   return (
     <section ref={ref} className="py-20 px-5 md:px-10">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 max-w-[1100px] mx-auto">
-        {STATS.map((stat) => (
+        {stats.map((stat) => (
           <StatCard key={stat.label} stat={stat} inView={inView} />
         ))}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import TopNav from "@/components/layout/TopNav";
 import Sidebar from "@/components/layout/Sidebar";
 import BottomTabBar from "@/components/layout/BottomTabBar";
@@ -14,6 +15,7 @@ export default function AppLayout({
   children: React.ReactNode;
 }) {
   const { user, loading } = useAuth();
+  const pathname = usePathname();
   const isLoggedIn = !!user;
   const isPending = user && user.approvalStatus !== "approved";
 
@@ -36,8 +38,10 @@ export default function AppLayout({
     );
   }
 
-  // ─── Non-authenticated: show landing nav, no sidebar/bottom bar ───
-  if (!isLoggedIn) {
+  const isPublicStatic = ["/about", "/contact"].includes(pathname);
+
+  // ─── Non-authenticated OR Public Static Page: show landing nav, no sidebar/bottom bar ───
+  if (!isLoggedIn || isPublicStatic) {
     return (
       <div className="flex flex-col min-h-screen">
         <LandingNav />
