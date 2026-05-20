@@ -5,7 +5,8 @@ import Sidebar from "@/components/layout/Sidebar";
 import BottomTabBar from "@/components/layout/BottomTabBar";
 import LandingNav from "@/components/landing/LandingNav";
 import { useAuth } from "@/hooks/useAuth";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, Download } from "lucide-react";
+import { usePWAInstall } from "@/hooks/usePWAInstall";
 
 export default function AppLayout({
   children,
@@ -15,6 +16,16 @@ export default function AppLayout({
   const { user, loading } = useAuth();
   const isLoggedIn = !!user;
   const isPending = user && user.approvalStatus !== "approved";
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/firebase-messaging-sw.js")
+          .then((reg) => console.log("PWA Service Worker registered: ", reg.scope))
+          .catch((err) => console.error("PWA Service Worker registration failed: ", err));
+      });
+    }
+  }, []);
 
   // While auth is loading, show a minimal shell to avoid flicker
   if (loading) {
@@ -48,6 +59,7 @@ export default function AppLayout({
         <main className="flex-1 md:ml-[var(--sidebar-width)] pb-[calc(var(--nav-height)+env(safe-area-inset-bottom))] md:pb-0 relative min-h-[calc(100vh-var(--nav-height))] overflow-x-hidden min-w-0">
           
           <FCMPermissionBanner />
+          <PWAInstallBanner />
 
           {/* Pending user FOMO banner */}
           {isPending && (
@@ -98,6 +110,60 @@ function FCMPermissionBanner() {
           className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand text-white hover:bg-brand-light transition-colors"
         >
           Enable
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PWAInstallBanner() {
+  const { isInstallable, installApp } = usePWAInstall();
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const isDismissed = localStorage.getItem("esutsphere_pwa_dismissed") === "true";
+    if (isDismissed) {
+      setDismissed(true);
+    }
+  }, []);
+
+  if (!isInstallable || dismissed) return null;
+
+  const handleDismiss = () => {
+    localStorage.setItem("esutsphere_pwa_dismissed", "true");
+    setDismissed(true);
+  };
+
+  const handleInstall = async () => {
+    const success = await installApp();
+    if (success) {
+      localStorage.setItem("esutsphere_pwa_dismissed", "true");
+      setDismissed(true);
+    }
+  };
+
+  return (
+    <div className="mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-3 rounded-xl bg-cyan/[0.08] border border-cyan/20 flex items-start sm:items-center gap-3 relative overflow-hidden">
+      <div className="absolute top-0 left-0 bottom-0 w-1 bg-cyan" />
+      <img src="/logo.png" alt="ESUTSphere Logo" className="w-9 h-9 rounded-full object-cover shrink-0 border border-white/10" />
+      <div className="flex-1 min-w-0">
+        <p className="text-[13px] font-semibold text-cyan flex items-center gap-1.5">
+          <Download className="w-3.5 h-3.5" /> Install ESUTSphere Web App
+        </p>
+        <p className="text-[11px] text-text-muted mt-0.5">Access class updates, notes, and peer chat directly from your home screen with a full app vibe!</p>
+      </div>
+      <div className="flex gap-2 shrink-0">
+        <button 
+          onClick={handleDismiss}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-text-muted hover:bg-white/5 transition-colors"
+        >
+          Later
+        </button>
+        <button 
+          onClick={handleInstall}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan text-bg-base hover:bg-cyan-light transition-colors"
+        >
+          Install
         </button>
       </div>
     </div>
