@@ -18,12 +18,8 @@ export default function BottomTabBar() {
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-[100] h-[var(--nav-height)] flex md:hidden items-center justify-around px-2"
+      className="fixed bottom-0 left-0 right-0 z-[100] h-[var(--nav-height)] flex md:hidden items-center justify-around px-2 bottom-bar-bg"
       style={{
-        background: "rgba(12,12,22,0.97)",
-        backdropFilter: "blur(20px)",
-        WebkitBackdropFilter: "blur(20px)",
-        borderTop: "1px solid rgba(255,255,255,0.08)",
         paddingBottom: "env(safe-area-inset-bottom)",
       }}
     >

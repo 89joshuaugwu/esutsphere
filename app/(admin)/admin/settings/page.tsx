@@ -22,6 +22,27 @@ export default function AdminSettingsPage() {
   const [advertImage, setAdvertImage] = useState("");
   const [advertLink, setAdvertLink] = useState("");
   const [showAdvert, setShowAdvert] = useState(false);
+  const [uploadingAdvert, setUploadingAdvert] = useState(false);
+
+  const handleAdvertUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAdvert(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to upload image");
+      setAdvertImage(data.url);
+      await updateSetting("advertImage", data.url);
+      toast.success("Advert image uploaded successfully");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to upload image");
+    } finally {
+      setUploadingAdvert(false);
+    }
+  };
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "settings", "global"), (docSnap) => {
@@ -233,15 +254,41 @@ export default function AdminSettingsPage() {
           </div>
           <div className="p-[22px] space-y-4">
             <div>
-              <label className="text-[13px] text-text-muted mb-1.5 block">Advert Image URL</label>
-              <input
-                type="text"
-                value={advertImage}
-                onChange={(e) => setAdvertImage(e.target.value)}
-                onBlur={() => updateSetting("advertImage", advertImage)}
-                placeholder="https://example.com/banner.png"
-                className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
-              />
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[13px] text-text-muted block">Advert Image</label>
+                <span className="text-[11px] text-text-disabled">URL or Upload file</span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={advertImage}
+                  onChange={(e) => {
+                    setAdvertImage(e.target.value);
+                    updateSetting("advertImage", e.target.value);
+                  }}
+                  placeholder="https://example.com/banner.png"
+                  className="flex-1 h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
+                />
+                <label className="h-10 px-4 rounded-[10px] bg-brand/10 border border-brand/20 text-brand-light text-[13px] font-semibold flex items-center justify-center cursor-pointer hover:bg-brand/25 transition-all whitespace-nowrap">
+                  {uploadingAdvert ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    "Upload File"
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingAdvert}
+                    onChange={handleAdvertUpload}
+                  />
+                </label>
+              </div>
+              {advertImage && (
+                <div className="mt-2.5 relative rounded-lg overflow-hidden border border-white/10 max-h-[140px] bg-black/20 flex items-center justify-center">
+                  <img src={advertImage} alt="Advert Preview" className="max-h-[140px] w-full object-cover" />
+                </div>
+              )}
             </div>
             <div>
               <label className="text-[13px] text-text-muted mb-1.5 block">Advert Destination Link</label>

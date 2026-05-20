@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Listen for Firebase auth state changes
   useEffect(() => {
+    let unsubUserDoc: (() => void) | null = null;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         try {
@@ -50,12 +51,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.error('Error fetching user profile:', error);
           setState({ firebaseUser, user: null, loading: false, error: 'Failed to load profile' });
         }
+
+        const { doc, onSnapshot } = await import('firebase/firestore');
+        const { db } = await import('@/lib/firebase');
+        unsubUserDoc = onSnapshot(doc(db, 'users', firebaseUser.uid), (docSnap) => {
+          if (docSnap.exists()) {
+            setState(prev => {
+              if (prev.firebaseUser?.uid === firebaseUser.uid) {
+                return { ...prev, user: { uid: docSnap.id, ...docSnap.data() } as unknown as User };
+              }
+              return prev;
+            });
+          }
+        });
       } else {
+        if (unsubUserDoc) {
+          unsubUserDoc();
+          unsubUserDoc = null;
+        }
         setState({ firebaseUser: null, user: null, loading: false, error: null });
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (unsubUserDoc) unsubUserDoc();
+    };
   }, []);
 
   const refreshUser = useCallback(async () => {

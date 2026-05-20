@@ -49,6 +49,27 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           setNotFound(true);
         } else {
           setProfile(fetched);
+          try {
+            const { getCountFromServer, query, collection, where } = await import("firebase/firestore");
+            const feedsQ = query(collection(db, "feed"), where("authorId", "==", fetched.uid));
+            const postsQ = query(collection(db, "posts"), where("authorId", "==", fetched.uid));
+            const uploadsQ = query(collection(db, "documents"), where("uploaderId", "==", fetched.uid));
+            
+            const [feedsSnap, postsSnap, uploadsSnap] = await Promise.all([
+              getCountFromServer(feedsQ),
+              getCountFromServer(postsQ),
+              getCountFromServer(uploadsQ)
+            ]);
+            
+            setProfile(prev => prev ? {
+              ...prev,
+              feedsCount: feedsSnap.data().count,
+              postsCount: postsSnap.data().count,
+              uploadsCount: uploadsSnap.data().count,
+            } : prev);
+          } catch (err) {
+            console.error("Error fetching aggregate counts:", err);
+          }
         }
       } catch {
         setNotFound(true);

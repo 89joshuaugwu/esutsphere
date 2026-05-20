@@ -270,6 +270,25 @@ export async function toggleReaction(
         createdAt: serverTimestamp(),
       });
       await updateDoc(targetRef, { likesCount: increment(1) });
+
+      // Trigger Notification
+      const targetSnap = await getDoc(targetRef);
+      if (targetSnap.exists()) {
+        const targetData = targetSnap.data();
+        const authorId = targetData.authorId || targetData.uploaderId;
+        if (authorId && authorId !== userId) {
+          triggerNotification({
+            type: 'reaction',
+            recipientId: authorId,
+            senderId: userId,
+            message: `reacted ${reactionType} to your ${targetType === 'document' ? 'document' : 'post'}.`,
+            targetId,
+            targetType,
+            data: { reactionType },
+          });
+        }
+      }
+
       return true;
     }
   } catch (error) {
@@ -338,9 +357,54 @@ export async function addComment(data: Omit<Comment, 'id' | 'createdAt' | 'likes
     });
     // Increment comment count on target
     const targetCollection = data.targetType === 'document' ? 'documents' : 'posts';
-    await updateDoc(doc(db, targetCollection, data.targetId), {
+    const targetRef = doc(db, targetCollection, data.targetId);
+    await updateDoc(targetRef, {
       commentsCount: increment(1),
     });
+
+    // Trigger Notification for comment
+    const targetSnap = await getDoc(targetRef);
+    if (targetSnap.exists()) {
+      const targetData = targetSnap.data();
+      const authorId = targetData.authorId || targetData.uploaderId;
+      if (authorId && authorId !== data.authorId) {
+        triggerNotification({
+          type: 'comment',
+          recipientId: authorId,
+          senderId: data.authorId,
+          message: `commented on your ${data.targetType === 'document' ? 'document' : 'post'}.`,
+          targetId: data.targetId,
+          targetType: data.targetType,
+        });
+      }
+    }
+
+    // Check Mentions in Comment Content
+    if (data.content) {
+      const mentionRegex = /@([a-zA-Z0-9_]+)/g;
+      const matches = [...data.content.matchAll(mentionRegex)];
+      const usernames = [...new Set(matches.map(match => match[1]))];
+      
+      for (const username of usernames) {
+        const userQ = query(collection(db, 'users'), where('username', '==', username), limit(1));
+        const userSnap = await getDocs(userQ);
+        if (!userSnap.empty) {
+          const mentionedUser = userSnap.docs[0].data() as User;
+          const mentionedUid = userSnap.docs[0].id;
+          if (mentionedUid !== data.authorId) {
+            triggerNotification({
+              type: 'mention',
+              recipientId: mentionedUid,
+              senderId: data.authorId,
+              message: `mentioned you in a comment on a ${data.targetType === 'document' ? 'document' : 'post'}.`,
+              targetId: data.targetId,
+              targetType: data.targetType,
+            });
+          }
+        }
+      }
+    }
+
     return docRef.id;
   } catch (error) {
     console.error('Error adding comment:', error);
@@ -373,6 +437,17 @@ export async function toggleFollow(followerId: string, followingId: string): Pro
       batch.update(doc(db, 'users', followerId), { followingCount: increment(1) });
       batch.update(doc(db, 'users', followingId), { followersCount: increment(1) });
       await batch.commit();
+
+      // Trigger Notification
+      triggerNotification({
+        type: 'new_follower',
+        recipientId: followingId,
+        senderId: followerId,
+        message: 'started following your profile.',
+        targetId: followerId,
+        targetType: 'user',
+      });
+
       return true;
     }
   } catch (error) {
@@ -440,6 +515,39 @@ export async function getUserBookmarks(
   } catch (error) {
     console.error('Error fetching bookmarks:', error);
     return [];
+  }
+}
+
+async function triggerNotification(opts: {
+  type: string;
+  recipientId: string;
+  senderId: string;
+  message: string;
+  targetId?: string;
+  targetType?: string;
+  data?: Record<string, string>;
+}) {
+  try {
+    const sender = await getUserByUid(opts.senderId);
+    if (!sender) return;
+    
+    await fetch('/api/notifications/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: opts.type,
+        recipientId: opts.recipientId,
+        senderId: opts.senderId,
+        senderName: sender.displayName || sender.username || "Someone",
+        senderAvatar: sender.profilePicture || "",
+        targetId: opts.targetId || "",
+        targetType: opts.targetType || "",
+        message: opts.message,
+        data: opts.data || {},
+      }),
+    });
+  } catch (err) {
+    console.error("Failed to trigger notification:", err);
   }
 }
 

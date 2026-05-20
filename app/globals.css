@@ -110,24 +110,78 @@ body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+/* ─── Layout components custom classes for theme compatibility ─── */
+.top-nav-glass {
+  background-color: rgba(8, 8, 16, 0.88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+[data-theme="light"] .top-nav-glass {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+.sidebar-bg {
+  background-color: #0F0F1A;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+[data-theme="light"] .sidebar-bg {
+  background-color: #FFFFFF !important;
+  border-right: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+.bottom-bar-bg {
+  background-color: rgba(12, 12, 22, 0.97);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+[data-theme="light"] .bottom-bar-bg {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
 /* ─── Light Mode: Comprehensive Surface Overrides ─────────────── */
 
+/* Tailwind arbitrary class overrides for light mode compatibility */
+[data-theme="light"] [class*="bg-[rgba("] {
+  background-color: #FFFFFF !important;
+}
+[data-theme="light"] [class*="border-white/"] {
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
 /* Inline style rgba dark backgrounds → light equivalents */
-[data-theme="light"] [style*="rgba(18,18,32"] {
+[data-theme="light"] [style*="rgba(18, 18, 32"],
+[data-theme="light"] [style*="rgba(18,18,32"],
+[data-theme="light"] [style*="rgb(18, 18, 32)"],
+[data-theme="light"] [style*="rgb(18,18,32)"] {
   background-color: #FFFFFF !important;
   border-color: rgba(0,0,0,0.06) !important;
 }
-[data-theme="light"] [style*="rgba(8,8,16"] {
+[data-theme="light"] [style*="rgba(8, 8, 16"],
+[data-theme="light"] [style*="rgba(8,8,16"],
+[data-theme="light"] [style*="rgb(8, 8, 16)"],
+[data-theme="light"] [style*="rgb(8,8,16)"] {
   background-color: rgba(241,245,249,0.95) !important;
 }
-[data-theme="light"] [style*="rgba(15,15,26"] {
+[data-theme="light"] [style*="rgba(15, 15, 26"],
+[data-theme="light"] [style*="rgba(15,15,26"],
+[data-theme="light"] [style*="rgb(15, 15, 26)"],
+[data-theme="light"] [style*="rgb(15,15,26)"] {
   background-color: rgba(248,250,252,0.9) !important;
 }
-[data-theme="light"] [style*="rgba(22,22,42"] {
+[data-theme="light"] [style*="rgba(22, 22, 42"],
+[data-theme="light"] [style*="rgba(22,22,42"],
+[data-theme="light"] [style*="rgb(22, 22, 42)"],
+[data-theme="light"] [style*="rgb(22,22,42)"] {
   background-color: rgba(255,255,255,0.98) !important;
 }
-/* Additional inline rgba targets */
-[data-theme="light"] [style*="rgba(12,12,22"] {
+[data-theme="light"] [style*="rgba(12, 12, 22"],
+[data-theme="light"] [style*="rgba(12,12,22"],
+[data-theme="light"] [style*="rgb(12, 12, 22)"],
+[data-theme="light"] [style*="rgb(12,12,22)"] {
   background-color: rgba(255,255,255,0.98) !important;
 }
 [data-theme="light"] [style*="rgba(20,20,38"] {

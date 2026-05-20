@@ -58,11 +58,7 @@ export default function Sidebar() {
 
   return (
     <aside
-      className="fixed left-0 top-[var(--nav-height)] z-40 hidden md:flex flex-col w-[var(--sidebar-width)] h-[calc(100vh-var(--nav-height))] overflow-y-auto overflow-x-hidden py-4 px-3"
-      style={{
-        background: "#0F0F1A",
-        borderRight: "1px solid rgba(255,255,255,0.06)",
-      }}
+      className="fixed left-0 top-[var(--nav-height)] z-40 hidden md:flex flex-col w-[var(--sidebar-width)] h-[calc(100vh-var(--nav-height))] overflow-y-auto overflow-x-hidden py-4 px-3 sidebar-bg"
     >
       {/* Nav Groups */}
       <nav className="flex flex-col gap-1 flex-1">

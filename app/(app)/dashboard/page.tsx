@@ -215,6 +215,36 @@ export default function DashboardPage() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
 
+  const [dynStats, setDynStats] = useState({
+    uploadsCount: 0,
+    followersCount: 0,
+  });
+
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+    async function fetchCounts() {
+      try {
+        const { getCountFromServer, query, collection, where } = await import("firebase/firestore");
+        const uploadsQ = query(collection(db, "documents"), where("uploaderId", "==", uid));
+        const followersQ = query(collection(db, "follows"), where("followingId", "==", uid));
+        
+        const [uploadsSnap, followersSnap] = await Promise.all([
+          getCountFromServer(uploadsQ),
+          getCountFromServer(followersQ)
+        ]);
+
+        setDynStats({
+          uploadsCount: uploadsSnap.data().count,
+          followersCount: followersSnap.data().count,
+        });
+      } catch (err) {
+        console.error("Error fetching dashboard statistics:", err);
+      }
+    }
+    fetchCounts();
+  }, [user]);
+
   useEffect(() => {
     if (user) {
       setTwoFaEmail(!!(user as any).twoFactorEnabled && (user as any).twoFactorMethods?.includes("email"));
@@ -231,8 +261,8 @@ export default function DashboardPage() {
   };
 
   const stats = [
-    { icon: Upload, label: "Uploads", value: user?.uploadsCount || 0, gradient: "linear-gradient(90deg, #7C3AED, #A855F7)", iconBg: "rgba(124,58,237,0.12)", iconBorder: "rgba(124,58,237,0.2)" },
-    { icon: Users, label: "Followers", value: user?.followersCount || 0, gradient: "linear-gradient(90deg, #06B6D4, #22D3EE)", iconBg: "rgba(6,182,212,0.12)", iconBorder: "rgba(6,182,212,0.2)" },
+    { icon: Upload, label: "Uploads", value: dynStats.uploadsCount, gradient: "linear-gradient(90deg, #7C3AED, #A855F7)", iconBg: "rgba(124,58,237,0.12)", iconBorder: "rgba(124,58,237,0.2)" },
+    { icon: Users, label: "Followers", value: dynStats.followersCount, gradient: "linear-gradient(90deg, #06B6D4, #22D3EE)", iconBg: "rgba(6,182,212,0.12)", iconBorder: "rgba(6,182,212,0.2)" },
     { icon: Download, label: "Downloads", value: user?.totalDownloads || 0, gradient: "linear-gradient(90deg, #F59E0B, #FCD34D)", iconBg: "rgba(245,158,11,0.12)", iconBorder: "rgba(245,158,11,0.2)" },
     { icon: Sparkles, label: "Points", value: user?.points || 0, gradient: "linear-gradient(90deg, #7C3AED, #06B6D4)", iconBg: "rgba(124,58,237,0.12)", iconBorder: "rgba(124,58,237,0.2)" },
   ];

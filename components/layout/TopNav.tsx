@@ -36,13 +36,7 @@ export default function TopNav() {
 
   return (
     <header
-      className="fixed top-0 left-0 right-0 z-[100] h-[var(--nav-height)] w-full px-4 md:px-6 flex items-center gap-4"
-      style={{
-        background: "rgba(8,8,16,0.88)",
-        backdropFilter: "blur(20px)",
-        WebkitBackdropFilter: "blur(20px)",
-        borderBottom: "1px solid rgba(255,255,255,0.07)",
-      }}
+      className="fixed top-0 left-0 right-0 z-[100] h-[var(--nav-height)] w-full px-4 md:px-6 flex items-center gap-4 top-nav-glass"
     >
       {/* Logo */}
       <Link href="/feed" className="flex items-center shrink-0">

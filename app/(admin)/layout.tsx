@@ -116,13 +116,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="min-h-screen bg-bg-base">
       {/* Admin Top Bar */}
       <header
-        className="sticky top-0 z-[100] h-16 w-full px-4 md:px-6 flex items-center gap-3"
-        style={{
-          background: "rgba(8,8,16,0.92)",
-          backdropFilter: "blur(20px)",
-          WebkitBackdropFilter: "blur(20px)",
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-        }}
+        className="sticky top-0 z-[100] h-16 w-full px-4 md:px-6 flex items-center gap-3 top-nav-glass"
       >
         {/* Mobile Hamburger Toggle */}
         <button
@@ -178,11 +172,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div className="flex">
         {/* Admin Sidebar */}
         <aside
-          className="hidden md:flex flex-col w-[240px] shrink-0 sticky top-16 h-[calc(100vh-64px)] overflow-y-auto py-4 px-3"
-          style={{
-            background: "#080C14",
-            borderRight: "1px solid rgba(255,255,255,0.06)",
-          }}
+          className="hidden md:flex flex-col w-[240px] shrink-0 sticky top-16 h-[calc(100vh-64px)] overflow-y-auto py-4 px-3 sidebar-bg"
         >
           {/* Brand Strip */}
           <div
@@ -285,12 +275,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         {/* Mobile Side Drawer */}
         <aside
-          className={`fixed top-16 bottom-0 left-0 z-[150] w-[260px] md:hidden flex flex-col py-4 px-3 transform transition-transform duration-300 ease-out border-r border-white/[0.06] ${
+          className={`fixed top-16 bottom-0 left-0 z-[150] w-[260px] md:hidden flex flex-col py-4 px-3 transform transition-transform duration-300 ease-out border-r border-white/[0.06] sidebar-bg ${
             mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
           }`}
-          style={{
-            background: "#080C14",
-          }}
         >
           {/* Brand Strip */}
           <div
