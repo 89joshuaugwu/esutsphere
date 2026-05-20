@@ -7,10 +7,12 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
 import TLink from "@tiptap/extension-link";
+import TextAlign from "@tiptap/extension-text-align";
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code,
   Heading1, Heading2, Heading3, List, ListOrdered, Quote, Minus,
   Link2, Image as ImageIcon, Undo2, Redo2, Upload, X, Save, Send, ChevronLeft, Loader2,
+  AlignLeft, AlignCenter, AlignRight, AlignJustify,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
@@ -152,6 +154,9 @@ function WriteBlogPageContent() {
     Placeholder.configure({ placeholder: "Start writing your campus story..." }),
     Underline,
     TLink.configure({ openOnClick: false }),
+    TextAlign.configure({
+      types: ["heading", "paragraph"],
+    }),
   ], []);
 
   const editor = useEditor({
@@ -588,6 +593,13 @@ function WriteBlogPageContent() {
 
           <button onClick={() => editor?.chain().focus().toggleBlockquote().run()} className={toolbarBtn(editor?.isActive("blockquote") ?? false)}><Quote className="w-[14px] h-[14px]" /></button>
           <button onClick={() => editor?.chain().focus().setHorizontalRule().run()} className={toolbarBtn(false)}><Minus className="w-[14px] h-[14px]" /></button>
+
+          <div className="w-px h-[22px] bg-white/[0.08] mx-1 shrink-0" />
+
+          <button type="button" onClick={() => editor?.chain().focus().setTextAlign("left").run()} className={toolbarBtn(editor?.isActive({ textAlign: "left" }) ?? false)} title="Align Left"><AlignLeft className="w-[14px] h-[14px]" /></button>
+          <button type="button" onClick={() => editor?.chain().focus().setTextAlign("center").run()} className={toolbarBtn(editor?.isActive({ textAlign: "center" }) ?? false)} title="Align Center"><AlignCenter className="w-[14px] h-[14px]" /></button>
+          <button type="button" onClick={() => editor?.chain().focus().setTextAlign("right").run()} className={toolbarBtn(editor?.isActive({ textAlign: "right" }) ?? false)} title="Align Right"><AlignRight className="w-[14px] h-[14px]" /></button>
+          <button type="button" onClick={() => editor?.chain().focus().setTextAlign("justify").run()} className={toolbarBtn(editor?.isActive({ textAlign: "justify" }) ?? false)} title="Justify"><AlignJustify className="w-[14px] h-[14px]" /></button>
 
           <div className="w-px h-[22px] bg-white/[0.08] mx-1 shrink-0" />
 

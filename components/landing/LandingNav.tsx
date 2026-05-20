@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, X, Bell, Home, BookOpen, Compass, PenLine, ArrowRight, LogIn, LayoutDashboard } from "lucide-react";
+import { Menu, X, Bell, Home, BookOpen, Compass, PenLine, ArrowRight, LogIn, LayoutDashboard, Info } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useAuth } from "@/hooks/useAuth";
 import Logo from "@/components/ui/Logo";
@@ -13,6 +13,7 @@ const NAV_LINKS = [
   { label: "Library", href: "/library", icon: BookOpen },
   { label: "Explore", href: "/explore", icon: Compass },
   { label: "Blog", href: "/blog", icon: PenLine },
+  { label: "About", href: "/about", icon: Info },
 ];
 
 export default function LandingNav() {
