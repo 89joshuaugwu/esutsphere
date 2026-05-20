@@ -734,6 +734,7 @@ export default function DashboardPage() {
                         facebook: fd.get("facebook") as string || "",
                         telegram: fd.get("telegram") as string || "",
                         instagram: fd.get("instagram") as string || "",
+                        email: fd.get("email") as string || "",
                       };
                       await updateDoc(doc(db, "users", user.uid), { socials });
                       toast.success("Social links updated");
@@ -750,6 +751,7 @@ export default function DashboardPage() {
                       { id: "facebook", label: "Facebook Profile Link", icon: "📘", placeholder: "e.g. https://facebook.com/yourname" },
                       { id: "telegram", label: "Telegram Username", icon: "✈️", placeholder: "e.g. yourname" },
                       { id: "instagram", label: "Instagram Username", icon: "📸", placeholder: "e.g. yourname" },
+                      { id: "email", label: "Public Contact Email", icon: "✉️", placeholder: "e.g. hello@example.com" },
                     ].map(platform => (
                       <div key={platform.id}>
                         <label className="text-[13px] font-medium text-text-secondary block mb-2">{platform.icon} {platform.label}</label>

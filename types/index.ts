@@ -15,6 +15,7 @@ export interface User {
     facebook?: string;
     telegram?: string;
     instagram?: string;
+    email?: string;
   };
   fcmTokens?: string[];
 
