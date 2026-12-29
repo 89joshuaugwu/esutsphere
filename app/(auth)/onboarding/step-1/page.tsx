@@ -1,4 +1,6 @@
 "use client";
+import Logo from "@/components/ui/Logo";
+import { ThemeButton } from "@/hooks/useTheme";
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useOnboarding, OnboardingRole } from "@/components/onboarding/OnboardingContext";
@@ -77,23 +79,22 @@ export default function Step1Page() {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen relative z-10 px-4 py-10"
       style={{
-        background: "#080810",
-        backgroundImage: "radial-gradient(ellipse 70% 50% at 15% 15%, rgba(124,58,237,0.12) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 85% 85%, rgba(6,182,212,0.08) 0%, transparent 55%)",
+        background: "var(--paper)",
+        backgroundImage: "radial-gradient(ellipse 70% 50% at 15% 15%, rgba(91,82,242,0.12) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 85% 85%, rgba(15,153,150,0.08) 0%, transparent 55%)",
       }}
     >
       <div
-        className="w-full max-w-[540px] bg-[rgba(22,22,42,0.90)] border border-white/10 rounded-3xl p-8 md:p-10"
-        style={{ backdropFilter: "blur(20px)", boxShadow: "0 32px 80px rgba(0,0,0,0.5)", animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
+        className="w-full max-w-[540px] bg-[rgba(22,22,42,0.90)] border border-white/10 rounded-3xl p-5 sm:p-8 md:p-10"
+        style={{ backdropFilter: "blur(20px)", boxShadow: "0 16px 60px rgba(25,20,65,0.10)", animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
       >
         {/* Logo */}
         <div className="flex items-center gap-2.5 mb-7">
-          <img src="/logo.png" alt="ESUTSphere" className="w-8 h-8 rounded-full" />
-          <span className="text-base font-bold text-text-primary">ESUTSphere</span>
+          <Logo href="/" size="sm" /><div className="ml-auto"><ThemeButton /></div>
         </div>
 
         {/* Step progress */}
         <div className="flex items-center gap-1.5 mb-8">
-          <div className="h-1 w-12 rounded-full bg-[linear-gradient(90deg,#7C3AED,#A855F7)]" />
+          <div className="h-1 w-12 rounded-full bg-[linear-gradient(90deg,#5B52F2,#7168F5)]" />
           <div className="h-1 w-6 rounded-full bg-white/[0.12]" />
           <div className="h-1 w-6 rounded-full bg-white/[0.12]" />
           <span className="ml-auto text-xs font-medium text-text-disabled">Step <span className="text-brand-light font-semibold">1</span> of 3</span>
@@ -114,7 +115,7 @@ export default function Step1Page() {
               onClick={() => setRole(r.key)}
               className={`flex flex-col items-center gap-2.5 p-4 rounded-[14px] border-2 text-center cursor-pointer transition-all duration-200 ${
                 role === r.key
-                  ? "border-brand bg-brand/[0.12] shadow-[0_0_0_4px_rgba(124,58,237,0.12),0_4px_20px_rgba(124,58,237,0.2)]"
+                  ? "border-brand bg-brand/[0.12] shadow-[0_0_0_4px_rgba(91,82,242,0.12),0_4px_20px_rgba(91,82,242,0.2)]"
                   : "border-white/10 bg-white/[0.04] hover:border-brand/40 hover:bg-brand/[0.06] hover:-translate-y-[2px]"
               }`}
             >
@@ -142,7 +143,7 @@ export default function Step1Page() {
                   className={`w-full h-12 bg-white/[0.04] border rounded-[10px] text-text-primary text-sm px-4 outline-hidden transition-all uppercase placeholder:text-text-disabled placeholder:normal-case ${
                     matricValid === true ? "border-success shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" :
                     matricValid === false ? "border-error shadow-[0_0_0_3px_rgba(239,68,68,0.12)]" :
-                    "border-white/10 focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)]"
+                    "border-white/10 focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)]"
                   }`}
                   value={matric}
                   onChange={e => setMatric(e.target.value)}
@@ -159,7 +160,7 @@ export default function Step1Page() {
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Department</label>
                 <select
                   required
-                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all"
+                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all"
                   value={dept}
                   onChange={e => { setDept(e.target.value); setFaculty(getFacultyForDepartment(e.target.value)); }}
                 >
@@ -179,7 +180,7 @@ export default function Step1Page() {
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Year of Entry</label>
                 <select
                   required
-                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all"
+                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all"
                   value={year}
                   onChange={e => setYear(e.target.value)}
                 >
@@ -207,7 +208,7 @@ export default function Step1Page() {
                   required
                   type="text"
                   placeholder="Enter your staff ID"
-                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm px-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all placeholder:text-text-disabled"
+                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm px-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled"
                   value={staffId}
                   onChange={e => setStaffId(e.target.value)}
                 />
@@ -218,7 +219,7 @@ export default function Step1Page() {
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Department</label>
                 <select
                   required
-                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all"
+                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all"
                   value={dept}
                   onChange={e => { setDept(e.target.value); setFaculty(getFacultyForDepartment(e.target.value)); }}
                 >
@@ -238,7 +239,7 @@ export default function Step1Page() {
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Highest Qualification</label>
                 <select
                   required
-                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all"
+                  className="w-full h-12 bg-[#1A1A2E] border border-white/10 rounded-[10px] px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all"
                   value={qualification}
                   onChange={e => setQualification(e.target.value)}
                 >
@@ -253,7 +254,7 @@ export default function Step1Page() {
           <div className="flex gap-3 pt-3">
             <button
               type="submit"
-              className="flex-1 h-12 bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(124,58,237,0.5)] transition-all"
+              className="flex-1 h-12 bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(91,82,242,0.5)] transition-all"
             >
               Continue to Profile
             </button>

@@ -59,7 +59,7 @@ export default function NotificationsPage() {
         <div className="flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: "rgba(124,58,237,0.12)", border: "1px solid rgba(124,58,237,0.2)" }}
+            style={{ background: "rgba(91,82,242,0.12)", border: "1px solid rgba(91,82,242,0.2)" }}
           >
             <BellIcon className="w-5 h-5 text-brand-light" />
           </div>
@@ -111,7 +111,7 @@ export default function NotificationsPage() {
         <div className="flex flex-col items-center justify-center py-20 gap-3">
           <div
             className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl"
-            style={{ background: "rgba(124,58,237,0.08)", border: "1px solid rgba(124,58,237,0.15)" }}
+            style={{ background: "rgba(91,82,242,0.08)", border: "1px solid rgba(91,82,242,0.15)" }}
           >
             🔔
           </div>

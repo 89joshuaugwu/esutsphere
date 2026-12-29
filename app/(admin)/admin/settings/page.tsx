@@ -1,4 +1,6 @@
 "use client";
+import { accountFetch } from "@/lib/api-client";
+
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -8,6 +10,24 @@ import {
 import toast from "react-hot-toast";
 import { db } from "@/lib/firebase";
 import { doc, getDoc, setDoc, updateDoc, onSnapshot } from "firebase/firestore";
+
+  const Toggle = ({ on, onToggle, danger, label }: { label:string; on: boolean; onToggle: () => void; danger?: boolean }) => (
+    <button
+      type="button" role="switch" aria-checked={on} aria-label={label}
+      onClick={onToggle}
+      className={`relative w-11 h-6 rounded-full transition-colors ${
+        on
+          ? danger ? "bg-error" : "bg-success"
+          : "bg-white/10"
+      }`}
+    >
+      <span
+        className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform shadow-md ${
+          on ? "left-6" : "left-1"
+        }`}
+      />
+    </button>
+  );
 
 export default function AdminSettingsPage() {
   const { user: admin } = useAuth();
@@ -44,14 +64,14 @@ export default function AdminSettingsPage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const res = await accountFetch("/api/upload", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to upload image");
       setAdvertImage(data.url);
       await updateSetting("advertImage", data.url);
       toast.success("Advert image uploaded successfully");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to upload image");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? err.message : "Please try again.") || "Failed to upload image");
     } finally {
       setUploadingAdvert(false);
     }
@@ -88,7 +108,7 @@ export default function AdminSettingsPage() {
     return () => unsub();
   }, []);
 
-  const updateSetting = async (key: string, value: any) => {
+  const updateSetting = async (key: string, value: string | boolean) => {
     try {
       const ref = doc(db, "settings", "global");
       const snap = await getDoc(ref);
@@ -97,8 +117,8 @@ export default function AdminSettingsPage() {
       } else {
         await updateDoc(ref, { [key]: value });
       }
-    } catch (err: any) {
-      toast.error("Failed to update setting: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to update setting: " + (err instanceof Error ? err.message : "Please try again."));
     }
   };
 
@@ -121,43 +141,22 @@ export default function AdminSettingsPage() {
     if (!admin) return;
     setTestingEmail(true);
     try {
-      const res = await fetch("/api/send-email", {
+      const res = await accountFetch("/api/send-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: admin.email,
-          subject: "ESUTSphere — Test Email",
-          html: `<div style="font-family:system-ui;background:#0F0F1A;color:#F8FAFC;padding:40px;border-radius:16px;text-align:center;"><h2 style="color:#A855F7;margin:0 0 12px">✅ SMTP Connection Successful</h2><p style="color:#94A3B8;font-size:14px;margin:0">Your email configuration is working correctly.<br/>Sent at ${new Date().toLocaleString()}</p></div>`,
-        }),
+        body: JSON.stringify({template: "test"}),
       });
       if (!res.ok) {
         const data = await res.json();
         throw new Error(data.error || "Failed to send");
       }
       toast.success("Test email sent to " + admin.email);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to send test email");
+    } catch (err: unknown) {
+      toast.error((err instanceof Error ? err.message : "Please try again.") || "Failed to send test email");
     } finally {
       setTestingEmail(false);
     }
   };
-
-  const Toggle = ({ on, onToggle, danger }: { on: boolean; onToggle: () => void; danger?: boolean }) => (
-    <button
-      onClick={onToggle}
-      className={`relative w-11 h-6 rounded-full transition-colors ${
-        on
-          ? danger ? "bg-error" : "bg-success"
-          : "bg-white/10"
-      }`}
-    >
-      <span
-        className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform shadow-md ${
-          on ? "left-6" : "left-1"
-        }`}
-      />
-    </button>
-  );
 
   return (
     <div style={{ animation: "card-enter 0.4s both" }}>
@@ -194,7 +193,7 @@ export default function AdminSettingsPage() {
                   When enabled, all users will see a maintenance page. Only super admins can access the site.
                 </p>
               </div>
-              <Toggle on={maintenanceMode} onToggle={handleMaintenanceToggle} danger />
+              <Toggle label="Maintenance mode" on={maintenanceMode} onToggle={handleMaintenanceToggle} danger />
             </div>
 
             {/* Maintenance Mode Sub-Toggles */}
@@ -209,7 +208,7 @@ export default function AdminSettingsPage() {
                     Block all new posts, comments, writes. Users can only browse existing content.
                   </p>
                 </div>
-                <Toggle on={disableUserActivity} onToggle={() => {
+                <Toggle label="Disable user activity" on={disableUserActivity} onToggle={() => {
                   const newVal = !disableUserActivity;
                   updateSetting("disableUserActivity", newVal);
                   toast.success(newVal ? "User activity disabled" : "User activity enabled");
@@ -226,7 +225,7 @@ export default function AdminSettingsPage() {
                     Log out all current users and restrict login access to super admins only.
                   </p>
                 </div>
-                <Toggle on={logoutAllUsers} onToggle={() => {
+                <Toggle label="Sign out all users" on={logoutAllUsers} onToggle={() => {
                   const newVal = !logoutAllUsers;
                   updateSetting("logoutAllUsers", newVal);
                   toast.success(newVal ? "Eviction/restriction activated" : "Eviction/restriction deactivated");
@@ -242,10 +241,10 @@ export default function AdminSettingsPage() {
               <div>
                 <p className="text-[15px] font-bold text-text-primary mb-1">Registration Open</p>
                 <p className="text-[12px] text-text-muted leading-[18px]">
-                  Allow new students to register on ESUTSphere.
+                  Allow new students to register on AcadeSphere.
                 </p>
               </div>
-              <Toggle on={registrationOpen} onToggle={() => {
+              <Toggle label="Registration" on={registrationOpen} onToggle={() => {
                 const newVal = !registrationOpen;
                 updateSetting("registrationOpen", newVal);
                 toast.success(newVal ? "Registration opened" : "Registration closed");
@@ -263,7 +262,7 @@ export default function AdminSettingsPage() {
                   Automatically approve new registrations without admin review. <strong className="text-warning">Not recommended.</strong>
                 </p>
               </div>
-              <Toggle on={autoApproval} onToggle={() => {
+              <Toggle label="Automatic approval" on={autoApproval} onToggle={() => {
                 const newVal = !autoApproval;
                 updateSetting("autoApproval", newVal);
                 toast.success(newVal ? "Auto-approval enabled" : "Auto-approval disabled");
@@ -276,7 +275,7 @@ export default function AdminSettingsPage() {
         <div className="rounded-2xl overflow-hidden" style={{ background: "rgba(15,15,26,0.8)", border: "1px solid rgba(255,255,255,0.07)" }}>
           <div className="px-[22px] py-[18px] text-[15px] font-bold text-text-primary flex items-center justify-between" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
             Announcement Banner
-            <Toggle on={showAnnouncement} onToggle={() => {
+            <Toggle label="Announcement" on={showAnnouncement} onToggle={() => {
               const newVal = !showAnnouncement;
               setShowAnnouncement(newVal);
               updateSetting("announcement", newVal ? announcement : "");
@@ -296,7 +295,7 @@ export default function AdminSettingsPage() {
             {announcement && showAnnouncement && (
               <div
                 className="p-3 rounded-[10px] text-[14px] text-text-secondary"
-                style={{ background: "rgba(124,58,237,0.10)", border: "1px solid rgba(124,58,237,0.25)" }}
+                style={{ background: "rgba(91,82,242,0.10)", border: "1px solid rgba(91,82,242,0.25)" }}
               >
                 📢 {announcement}
               </div>
@@ -308,7 +307,7 @@ export default function AdminSettingsPage() {
         <div className="rounded-2xl overflow-hidden" style={{ background: "rgba(15,15,26,0.8)", border: "1px solid rgba(255,255,255,0.07)" }}>
           <div className="px-[22px] py-[18px] text-[15px] font-bold text-text-primary flex items-center justify-between" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
             Custom Advert Banner
-            <Toggle on={showAdvert} onToggle={() => {
+            <Toggle label="Advertisement" on={showAdvert} onToggle={() => {
               const newVal = !showAdvert;
               setShowAdvert(newVal);
               updateSetting("showAdvert", newVal);
@@ -380,7 +379,7 @@ export default function AdminSettingsPage() {
               <div className="w-2.5 h-2.5 rounded-full bg-success shrink-0" style={{ boxShadow: "0 0 8px rgba(16,185,129,0.4)" }} />
               <div className="flex-1">
                 <p className="text-[14px] font-semibold text-text-primary">SMTP Connected</p>
-                <p className="text-[12px] text-text-muted">{admin?.email || "admin@esutsphere.com"}</p>
+                <p className="text-[12px] text-text-muted">{admin?.email || "Administrator"}</p>
               </div>
               <button
                 onClick={handleTestEmail}
@@ -395,7 +394,7 @@ export default function AdminSettingsPage() {
               className="flex items-center gap-3 p-3.5 rounded-[10px]"
               style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.07)" }}
             >
-              <div className="w-2.5 h-2.5 rounded-full bg-brand-light shrink-0" style={{ boxShadow: "0 0 8px rgba(168,85,247,0.4)" }} />
+              <div className="w-2.5 h-2.5 rounded-full bg-brand-light shrink-0" style={{ boxShadow: "0 0 8px rgba(113,104,245,0.4)" }} />
               <div className="flex-1">
                 <p className="text-[14px] font-semibold text-text-primary">Push Notifications</p>
                 <p className="text-[12px] text-text-muted">Test Firebase Cloud Messaging payload</p>
@@ -404,7 +403,7 @@ export default function AdminSettingsPage() {
                 onClick={async () => {
                    if (!admin?.uid) return;
                    try {
-                     const res = await fetch("/api/notifications/send", {
+                     const res = await accountFetch("/api/notifications/send", {
                        method: "POST",
                        headers: { "Content-Type": "application/json" },
                        body: JSON.stringify({
@@ -436,7 +435,7 @@ export default function AdminSettingsPage() {
                   updateSetting("adminNotificationEmails", adminNotificationEmails);
                   toast.success("Notification emails updated");
                 }}
-                placeholder="admin@esutsphere.com, dev@esutsphere.com"
+                placeholder="admin@example.edu.ng, support@example.edu.ng"
                 className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
               />
             </div>
@@ -458,7 +457,7 @@ export default function AdminSettingsPage() {
                   value={footerWebsite}
                   onChange={(e) => setFooterWebsite(e.target.value)}
                   onBlur={() => updateSetting("footerWebsite", footerWebsite)}
-                  placeholder="https://esutsphere.com"
+                  placeholder="https://esutsphere.vercel.app"
                   className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
                 />
               </div>
@@ -469,7 +468,7 @@ export default function AdminSettingsPage() {
                   value={footerTwitter}
                   onChange={(e) => setFooterTwitter(e.target.value)}
                   onBlur={() => updateSetting("footerTwitter", footerTwitter)}
-                  placeholder="https://x.com/esutsphere"
+                  placeholder="https://x.com/yourhandle"
                   className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
                 />
               </div>
@@ -480,7 +479,7 @@ export default function AdminSettingsPage() {
                   value={footerLinkedin}
                   onChange={(e) => setFooterLinkedin(e.target.value)}
                   onBlur={() => updateSetting("footerLinkedin", footerLinkedin)}
-                  placeholder="https://linkedin.com/company/esutsphere"
+                  placeholder="https://linkedin.com/company/yourpage"
                   className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
                 />
               </div>
@@ -491,7 +490,7 @@ export default function AdminSettingsPage() {
                   value={footerEmail}
                   onChange={(e) => setFooterEmail(e.target.value)}
                   onBlur={() => updateSetting("footerEmail", footerEmail)}
-                  placeholder="socials@esutsphere.com"
+                  placeholder="socials@example.edu.ng"
                   className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
                 />
               </div>
@@ -517,7 +516,7 @@ export default function AdminSettingsPage() {
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                   onBlur={() => updateSetting("contactEmail", contactEmail)}
-                  placeholder="support@esutsphere.com"
+                  placeholder="support@example.edu.ng"
                   className="w-full h-10 px-3.5 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-brand/50 outline-hidden transition-all"
                 />
               </div>
@@ -565,7 +564,7 @@ export default function AdminSettingsPage() {
                 </div>
               ))}
             </div>
-            <button className="mt-4 h-10 px-5 rounded-[10px] bg-brand text-white text-[14px] font-semibold hover:bg-brand-light transition-all hover:shadow-[0_0_20px_rgba(124,58,237,0.4)]">
+            <button className="mt-4 h-10 px-5 rounded-[10px] bg-brand text-white text-[14px] font-semibold hover:bg-brand-light transition-all hover:shadow-[0_0_20px_rgba(91,82,242,0.4)]">
               Save Changes
             </button>
           </div>

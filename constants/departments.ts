@@ -111,9 +111,9 @@ export const ACADEMIC_SESSIONS = generateAcademicSessions();
 // ─── CONTENT TYPES ──────────────────────────────────────────────
 
 export const CONTENT_TYPES = [
-  { value: 'notes', label: 'Notes', emoji: '📝', color: '#A855F7' },
+  { value: 'notes', label: 'Notes', emoji: '📝', color: '#7168F5' },
   { value: 'past_questions', label: 'Past Questions', emoji: '📋', color: '#F59E0B' },
-  { value: 'research', label: 'Research', emoji: '🔬', color: '#06B6D4' },
+  { value: 'research', label: 'Research', emoji: '🔬', color: '#0F9996' },
   { value: 'assignment', label: 'Assignment', emoji: '✏️', color: '#10B981' },
   { value: 'seminar', label: 'Seminar', emoji: '🎤', color: '#EC4899' },
   { value: 'textbook', label: 'Textbook', emoji: '📚', color: '#F97316' },

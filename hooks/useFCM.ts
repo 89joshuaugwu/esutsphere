@@ -8,13 +8,7 @@ import toast from 'react-hot-toast';
 export function useFCM() {
   const { user } = useAuth();
   const [fcmToken, setFcmToken] = useState<string | null>(null);
-  const [permission, setPermission] = useState<NotificationPermission>('default');
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setPermission(Notification.permission);
-    }
-  }, []);
+  const [permission, setPermission] = useState<NotificationPermission>(() => typeof Notification === "undefined" ? "denied" : Notification.permission);
 
   const requestPermissionAndGetToken = async () => {
     if (!user) return null;
@@ -38,7 +32,8 @@ export function useFCM() {
           return null;
         }
 
-        const currentToken = await getToken(messaging, { vapidKey });
+        const serviceWorkerRegistration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+        const currentToken = await getToken(messaging, { vapidKey, serviceWorkerRegistration });
         
         if (currentToken) {
           setFcmToken(currentToken);

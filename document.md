@@ -1,0 +1,76 @@
+# AcadeSphere project review and handover
+
+29 December 2026 · [Repository](https://github.com/89joshuaugwu/esutsphere) · [Existing address](https://esutsphere.vercel.app/) · [Brand kit](docs/brand.md)
+
+## What changed
+
+**AcadeSphere** is the community companion to [AcadeGrade](https://acadegrade.vercel.app/). The name keeps the familiar Acade prefix, reads cleanly in a small phone header and leaves room for other campuses. The original registration and department model still serve ESUT. Expanding to another university requires campus-specific roles, queries and access rules. The name has not been cleared for trademarks or domain availability.
+
+I matched the site to **89joshuaugwu/esutsphere**, starting at `86be4b9` on `main`. The repository homepage and deployed page metadata matched. I kept the repository name and hosting address to preserve existing links. The separate `esutsphere2` and AcadeGrade projects were untouched.
+
+| Area | Finding | Work in this release |
+| --- | --- | --- |
+| First visit | The old landing page relied on fallback counts and hard-coded testimonials. | The first two actions are joining and browsing. Four illustrated links lead to the library, feed, discovery and blog. The FAQ covers eligibility and verification. |
+| Study value | New visitors depended on a populated database. | Four original revision guides include worked examples, answers, local bookmarks and text downloads. These are independent practice materials. |
+| Identity | The old brand appeared separately in screens, metadata, email and app icons. | A speech bubble, graduation cap and gold dot build on the original AcadeGrade palette. The kit covers light, dark, print, phone, favicon and sharing surfaces. |
+| Navigation | Some informational pages redirected to sign-in. Several phone layouts were tight. | Public pages work while signed out. Mobile navigation closes with Escape and restores focus. Theme choice persists. The library searches course codes with or without spaces. |
+| Accounts and administration | Roles, verification, password recovery, badge counts and admin approvals had inconsistent behaviour. | Student and lecturer choices are visible, staff review keeps the lecturer role, bulk approvals count successes, and private screens wait for the session. The member and admin shells share the new identity. |
+| Security | The old server allowed unsafe password changes and exposed diagnostic and notification routes. Admission files were sent through a public media upload flow. | Firebase now sends reset links. Privileged routes verify ID tokens. Sensitive uploads use a server-only review flow. Rendered articles are sanitised. The service worker caches only an offline page and icon. |
+| Dependencies | The initial npm audit reported 47 affected dependencies including one critical and 35 high. | Updated Next.js, React, Firebase, Firebase Admin, Nodemailer and the lockfile. The new audit reported zero known vulnerabilities at test time. |
+
+## Before opening registration
+
+**Verify the data controls first.** This repository excludes the deployed Firestore rules, Firebase credentials and live environment configuration. The sandbox could verify the public experience and denial cases. It could not establish whether the deployed database or storage bucket enforces private access.
+
+1. Locate the existing project in the Vercel account that owns `esutsphere.vercel.app`. The connected project list I could see did not include it. If automatic deployment stalls, check **Settings → Git**, reconnect `89joshuaugwu/esutsphere`, grant the Vercel GitHub App access to that repository, select `main` as the production branch and deploy the latest commit. Compare the deployment commit ID with GitHub, then verify the domain shows “Your campus, connected.” See [Vercel’s GitHub guide](https://vercel.com/docs/git/vercel-for-github). Keep the old domain until a replacement is verified.
+2. Check the environment values below, then rebuild. Use separate staging credentials for testing. Keep service keys out of public variables, browser code, screenshots and Git.
+3. In Firebase, verify email/password and Google sign-in, authorised domains and password reset templates. Confirm that the service account and client point to the same project. Test using the Firebase emulator or dedicated staging accounts.
+4. **Protect student records.** Deny all browser reads and writes to `otp_codes` and `_requestLimits`. Enable Firestore TTL on `deleteAt` for each. Prevent clients from assigning themselves approval, roles, class scope, points or admin settings. An applicant may initialise a pending record only for their own UID. Protect email addresses, devices, tokens, matric numbers and staff IDs. A user should never be able to read another user’s private document merely to find a name. Several legacy client queries for moderation, points and mention recipients still need checks against the actual rules. Separate public fields or move those operations to verified server routes where needed.
+5. **Protect admission letters and staff proof.** Use a private bucket with no public ACLs. Deny all direct client access under `verification/`, including overlapping wildcard grants. Give the server identity the necessary object permissions only. The server stores one object at `verification/{uid}` and saves a `private:` reference in the profile. Confirm only an approved, assigned class administrator or super administrator can review a student file. Staff files require a super administrator. Test access denial from another class. Inventory older Cloudinary files, migrate to private storage, verify every reference and revoke old public delivery links. This release did not delete or migrate production data. Define a retention period and deletion process.
+6. **Validate content privacy.** Firestore reads and writes need server-enforced visibility for drafts, moderated content, restricted materials, notifications, subscriptions and feed posts. Client-side filtering only controls display. Ordinary Cloudinary URLs may be shared outside the app. Use authenticated delivery for genuinely private classroom material. Replace the old unsigned preset with signed upload credentials, test the signed path, then disable the preset in Cloudinary. The route keeps the earlier unsigned fallback for installations without keys. Files are capped at 4 MiB and checked by type and file signature. Add malware scanning and document inspection before expanding upload access.
+7. Test receipt of reset links, verification codes, support messages and notifications. Check class and admin access using synthetic data. Test pending, suspended and rejected states. Validate anti-spam controls, recipient eligibility and large notification groups. The current notification route caps a batch at 100. Use server-side event processing for larger audiences. The existing email challenge at login is a client flow. Use provider-enforced MFA before treating it as a security guarantee.
+8. Review campus eligibility, privacy text, contact details and any older footer links stored in `settings/global`. Confirm registration, maintenance and moderation settings in the deployed environment. Finish with mobile Safari, Android Chrome, keyboard and screen reader checks.
+
+## Environment reference
+
+| Where | Names | Purpose |
+| --- | --- | --- |
+| Public, build time | `NEXT_PUBLIC_APP_URL` | Canonical HTTPS origin for social links, sitemap, email and push. Defaults to the existing Vercel address. |
+| Public, build time | `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase web configuration. Without it, public guides still work and online features show their availability. |
+| Public, build time | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `NEXT_PUBLIC_FIREBASE_VAPID_KEY`, optional `NEXT_PUBLIC_FIREBASE_DATABASE_URL` | Storage name, web messaging and optional database URL. |
+| Server only | `FIREBASE_SERVICE_ACCOUNT_KEY` | Firebase Admin service-account JSON. Use a protected secret and preserve escaped newlines. |
+| Server only | `VERIFICATION_BUCKET` | Private bucket name, without the gs prefix. Defaults to the configured Firebase bucket. Verify access rules before use. |
+| Server only | `EMAIL_USER`, `EMAIL_PASS` | Gmail sender and app password. The contact form uses configured administrator recipients or the sender address. |
+| Server only | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Signed uploads for ordinary images and library materials. Legacy settings are `CLOUDINARY_UPLOAD_PRESET` and `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`. |
+
+## Continue with AcadeGrade
+
+The [account button](components/auth/AccountShell.tsx) appears on sign-in and registration with the [original mark](public/brand/acadegrade.svg). It is disabled and labelled **Soon**. It sends no sign-in request and shares no grades.
+
+When AcadeGrade is ready, register a dedicated client with its identity provider. Use an authorisation code flow with PKCE, state, nonce and exact callback URLs. Validate the identity on the server. Link by issuer and subject, require reauthentication for an existing account, and preserve local approval and campus rules. Request minimal profile scopes. Test cancellation, expired callbacks, duplicate accounts, account unlinking and sign-out before enabling the button.
+
+## Tools and design research
+
+The following choices are specific to this project. The review did not install every tool or send the repository to an external indexing service.
+
+| Task | Resource and decision |
+| --- | --- |
+| Planning and review | [Superpowers](https://github.com/obra/superpowers) is useful for breaking changes into testable steps. Keep the browser suite as the repeatable release check. |
+| Code relationships | [Graphify MCP](https://github.com/Graphify-Labs/graphify-mcp) can help trace dependencies ahead of a multi-campus migration. I traced routes and consumers locally for this release. |
+| Direction and templates | [Taste](https://buildwithtaste.com/product/mcp) had no saved direction to apply. The existing AcadeGrade mark guided the colours. [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) is useful for comparing palettes, typography and interaction patterns. |
+| Header and navigation | [W3C disclosure navigation](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/) guided the native links, expanded state and Escape interaction. |
+| Components and sections | [shadcn MCP](https://ui.shadcn.com/docs/mcp) and [Radix](https://www.radix-ui.com/primitives/docs/overview/accessibility) are useful for future admin components. The public sections use local components and [native modal dialogs](https://developer.mozilla.org/en-US/docs/Web/API/HTMLDialogElement/showModal). |
+| Colour, text and icons | [Tailwind theme variables](https://tailwindcss.com/docs/theme), [Fontsource](https://fontsource.org/fonts/plus-jakarta-sans/about) and [Lucide](https://lucide.dev/guide/lucide/advanced/accessibility) support shared tokens, locally served fonts and consistent controls. |
+| Motion and testing | [Motion](https://motion.dev/docs/react-accessibility) remains available for existing overlays. CSS handles the hero and hover transitions. [Playwright and axe](https://playwright.dev/docs/accessibility-testing) check public states in Chromium. |
+| Security and deployment | [Next.js update](https://nextjs.org/blog/december-2026-security-release), [headers](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers), [DOMPurify](https://github.com/cure53/DOMPurify), [Firebase token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens), [Firestore rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [private storage](https://firebase.google.com/docs/storage/admin/start), [password recovery](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html), [Cloudinary uploads](https://cloudinary.com/documentation/node_image_and_video_upload) and [function limits](https://vercel.com/docs/functions/limitations) informed the server changes. |
+
+## Sandbox results
+
+The [local instructions](README.md) reproduce the checks. The [automated suite](tests/smoke.mjs) runs against a production build on loopback with no live service credentials.
+
+- A clean npm install, TypeScript check and Next.js production build passed on Node.js 24. ESLint reported zero errors and 154 warnings, primarily unused code and existing image elements.
+- Eleven pages across 320, 360, 390, 768, 1024, 1280 and 1440 px in light and dark modes passed 154 horizontal overflow checks. The 22 automated accessibility scans covered desktop light and phone dark states. Manual checks are still needed for full accessibility coverage.
+- The suite checks the menu and Escape key, theme persistence, FAQ, saved guides, answer reveal, downloads, course search, filter clearing, discovery tabs, account roles, password reset interface, disabled AcadeGrade button, seven protected route redirects, API rejections, removed routes and offline cache.
+- No production account was created, approved or suspended. Live sign-in, real email, private uploads, database rules, push delivery and administrator workflows still need the staging checks above.
+
+If a release needs to be rolled back, first consider disabling registration and the affected integration. A full rollback to the old code would restore the earlier sensitive routes. Keep the security fixes when reverting visual changes.

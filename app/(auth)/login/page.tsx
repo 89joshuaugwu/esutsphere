@@ -1,19 +1,23 @@
 "use client";
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   signInWithPopup, signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from "firebase/auth";
-import { auth, googleProvider, db } from "@/lib/firebase";
+import { auth, googleProvider, db, firebaseReady } from "@/lib/firebase";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Mail, Lock, Eye, EyeOff, ArrowRight, KeyRound, Loader2 } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { AccountShell, GradeOption, ResetPassword } from "@/components/auth/AccountShell";
 import OtpModal from "@/components/auth/OtpModal";
-import Logo from "@/components/ui/Logo";
+
 
 export default function LoginPage() {
+  return <Suspense fallback={<div role="status" className="min-h-screen grid place-items-center">Loading sign in…</div>}><SignInForm /></Suspense>;
+}
+function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,36 +33,20 @@ export default function LoginPage() {
   
   // Forgot password state
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotStep, setForgotStep] = useState<"email" | "otp" | "newpw" | "done">("email");
-  const [forgotSending, setForgotSending] = useState(false);
-  const [forgotNewPw, setForgotNewPw] = useState("");
-  const [forgotConfirmPw, setForgotConfirmPw] = useState("");
-  const [showForgotPw, setShowForgotPw] = useState(false);
-  const [resettingPw, setResettingPw] = useState(false);
-  
   // Maintenance state
   const [logoutAllUsers, setLogoutAllUsers] = useState(false);
-  const [maintenanceRestricted, setMaintenanceRestricted] = useState(false);
+  const maintenanceRestricted = useSearchParams().get("maintenance") === "restricted";
   const router = useRouter();
 
   useEffect(() => {
+    if (!firebaseReady) return;
     const unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
       if (snap.exists()) {
         const data = snap.data();
         setLogoutAllUsers(data.logoutAllUsers ?? false);
       }
-    });
+    }, () => {});
     return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("maintenance") === "restricted") {
-        setMaintenanceRestricted(true);
-      }
-    }
   }, []);
 
   // Shared post-auth routing logic
@@ -77,7 +65,8 @@ export default function LoginPage() {
       } else if (userData.approvalStatus === "rejected") {
         // Check if it's a suspension
         if (userData.suspendedBy) {
-          router.push("/onboarding/pending");
+          await firebaseSignOut(auth);
+          toast.error("This account is suspended. Contact campus support.");
         } else {
           setRejectionData({ reason: userData.rejectionReason || "No reason provided." });
         }
@@ -86,6 +75,7 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!firebaseReady) return toast.error("Account access is temporarily unavailable.");
     setIsGoogleLoading(true);
     sessionStorage.setItem("auth_in_progress", "true");
     try {
@@ -107,7 +97,8 @@ export default function LoginPage() {
       }
       sessionStorage.removeItem("auth_in_progress");
       await handlePostAuth(result.user.uid);
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as {code?:string;message?:string};
       sessionStorage.removeItem("auth_in_progress");
       if (error.code !== "auth/popup-closed-by-user") {
         toast.error(error.message || "Failed to sign in with Google");
@@ -120,6 +111,7 @@ export default function LoginPage() {
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) return;
+    if (!firebaseReady) return toast.error("Account access is temporarily unavailable.");
     setIsLoading(true);
     sessionStorage.setItem("auth_in_progress", "true");
     try {
@@ -139,7 +131,8 @@ export default function LoginPage() {
       }
       sessionStorage.removeItem("auth_in_progress");
       await handlePostAuth(result.user.uid);
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as {code?:string;message?:string};
       sessionStorage.removeItem("auth_in_progress");
       const code = error.code;
       if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") {
@@ -163,6 +156,7 @@ export default function LoginPage() {
         await handlePostAuth(result.user.uid);
       } else if (pendingGoogleUid) {
         const result = await signInWithPopup(auth, googleProvider);
+        if (result.user.uid !== pendingGoogleUid) { await firebaseSignOut(auth); throw new Error("Account changed"); }
         sessionStorage.removeItem("auth_in_progress");
         await handlePostAuth(result.user.uid);
       }
@@ -172,54 +166,8 @@ export default function LoginPage() {
     }
   };
 
-  // ── FORGOT PASSWORD — Custom OTP Flow ──
-  const handleForgotSendOtp = async () => {
-    if (!forgotEmail) return;
-    setForgotSending(true);
-    try {
-      const res = await fetch("/api/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: forgotEmail, purpose: "password_reset" }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to send OTP");
-      toast.success("Reset code sent to your email!");
-      setForgotStep("otp");
-    } catch (error: any) {
-      toast.error(error.message || "Failed to send reset code");
-    } finally {
-      setForgotSending(false);
-    }
-  };
-
-  const handleForgotOtpVerified = () => {
-    setForgotStep("newpw");
-  };
-
-  const handleResetPassword = async () => {
-    if (forgotNewPw.length < 6) { toast.error("Password must be at least 6 characters"); return; }
-    if (forgotNewPw !== forgotConfirmPw) { toast.error("Passwords do not match"); return; }
-    setResettingPw(true);
-    try {
-      const res = await fetch("/api/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: forgotEmail, newPassword: forgotNewPw }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to reset password");
-      toast.success("Password reset successfully! Please sign in.");
-      setForgotStep("done");
-    } catch (error: any) {
-      toast.error(error.message || "Failed to reset password");
-    } finally {
-      setResettingPw(false);
-    }
-  };
-
   return (
-    <div className="min-h-screen flex flex-col sm:flex-row">
+    <AccountShell>
       {/* 2FA OTP Modal */}
       <OtpModal
         isOpen={show2faModal}
@@ -234,142 +182,7 @@ export default function LoginPage() {
         description="Enter the code sent to"
       />
 
-      {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" style={{ background: "rgba(8,8,16,0.85)", backdropFilter: "blur(8px)" }}>
-          <div className="w-full max-w-[400px] rounded-2xl overflow-hidden" style={{ background: "rgba(15,15,26,0.98)", border: "1px solid rgba(255,255,255,0.08)", boxShadow: "0 24px 80px rgba(0,0,0,0.6)" }}>
-            <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: "rgba(124,58,237,0.12)", border: "1px solid rgba(124,58,237,0.2)" }}>
-                  <KeyRound className="w-[18px] h-[18px] text-brand-light" />
-                </div>
-                <h2 className="text-[16px] font-bold text-text-primary">Reset Password</h2>
-              </div>
-              <button onClick={() => { setShowForgotModal(false); setForgotStep("email"); }} className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-white/[0.06] transition-all">
-                <span className="text-lg">&times;</span>
-              </button>
-            </div>
-            <div className="px-6 py-6">
-              {forgotStep === "email" && (
-                <div className="space-y-4">
-                  <p className="text-[13px] text-text-secondary text-center">Enter your email and we&apos;ll send a verification code.</p>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input type="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} placeholder="you@esut.edu.ng" className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand transition-all placeholder:text-text-disabled" />
-                  </div>
-                  <button onClick={handleForgotSendOtp} disabled={!forgotEmail || forgotSending} className="w-full h-11 bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[14px] font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-40 transition-all">
-                    {forgotSending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Send Reset Code"}
-                  </button>
-                </div>
-              )}
-              {forgotStep === "otp" && (
-                <OtpModal
-                  isOpen={true}
-                  onClose={() => { setForgotStep("email"); }}
-                  onVerified={handleForgotOtpVerified}
-                  email={forgotEmail}
-                  purpose="password_reset"
-                  title="Verify Reset Code"
-                  description="Enter the 6-digit code sent to"
-                />
-              )}
-              {forgotStep === "newpw" && (
-                <div className="space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center mx-auto text-xl mb-2">🔑</div>
-                  <h3 className="text-[15px] font-bold text-text-primary text-center">Set New Password</h3>
-                  <p className="text-[12px] text-text-muted text-center">Create a new password for <strong className="text-brand-light">{forgotEmail}</strong></p>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input type={showForgotPw ? "text" : "password"} value={forgotNewPw} onChange={(e) => setForgotNewPw(e.target.value)} placeholder="New password (min 6 chars)" className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-12 outline-hidden focus:border-brand transition-all placeholder:text-text-disabled" />
-                    <button type="button" onClick={() => setShowForgotPw(!showForgotPw)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-disabled hover:text-text-muted transition-colors">
-                      {showForgotPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input type={showForgotPw ? "text" : "password"} value={forgotConfirmPw} onChange={(e) => setForgotConfirmPw(e.target.value)} placeholder="Confirm new password" className={`w-full h-12 bg-white/[0.04] border rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand transition-all placeholder:text-text-disabled ${forgotConfirmPw && forgotConfirmPw !== forgotNewPw ? "border-error" : "border-white/10"}`} />
-                  </div>
-                  <button onClick={handleResetPassword} disabled={resettingPw || !forgotNewPw || forgotNewPw.length < 6 || forgotNewPw !== forgotConfirmPw} className="w-full h-11 bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[14px] font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-40 transition-all">
-                    {resettingPw ? <Loader2 className="w-4 h-4 animate-spin" /> : "Reset Password"}
-                  </button>
-                </div>
-              )}
-              {forgotStep === "done" && (
-                <div className="text-center space-y-3">
-                  <div className="w-14 h-14 rounded-full bg-success/10 border border-success/20 flex items-center justify-center mx-auto text-2xl">✅</div>
-                  <h3 className="text-[16px] font-bold text-text-primary">Password Reset!</h3>
-                  <p className="text-[13px] text-text-secondary">Your password has been reset successfully. You can now sign in with your new password.</p>
-                  <button onClick={() => { setShowForgotModal(false); setForgotStep("email"); setForgotNewPw(""); setForgotConfirmPw(""); }} className="h-10 px-5 rounded-lg bg-brand/[0.14] border border-brand/30 text-brand-light text-[13px] font-semibold hover:bg-brand/[0.24] transition-all">Back to Login</button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-      {/* ── Left Panel — Brand + Stats (Desktop) ────────────── */}
-      <div
-        className="hidden sm:flex sm:w-[45%] flex-col justify-between p-10 lg:p-12 relative overflow-hidden auth-left-panel"
-      >
-        {/* Background orb */}
-        <div className="absolute -bottom-[100px] -right-[100px] w-[350px] h-[350px] rounded-full bg-[radial-gradient(circle,rgba(124,58,237,0.15)_0%,transparent_65%)] blur-[40px] pointer-events-none" />
-
-        {/* Top: Logo */}
-        <div className="relative z-10">
-          <Logo variant="full" size="md" />
-        </div>
-
-        {/* Center: Tagline */}
-        <div className="relative z-10">
-          <h1 className="font-display text-[clamp(28px,3vw,38px)] text-text-primary leading-[1.2] mb-3">
-            Welcome back.
-          </h1>
-          <p className="text-[15px] text-text-muted leading-6 max-w-[300px]">
-            Sign in to access your notes, past questions, and campus feed.
-          </p>
-
-          {/* Stats grid */}
-          <div className="grid grid-cols-2 gap-3 mt-10">
-            {[
-              { value: "5,000+", label: "Active Students" },
-              { value: "200+", label: "Lecturers" },
-              { value: "50+", label: "Departments" },
-              { value: "1,000+", label: "Resources Shared" },
-            ].map(s => (
-              <div key={s.label} className="bg-white/[0.04] border border-white/[0.08] rounded-[14px] p-3.5 lg:p-4">
-                <span className="font-display text-[28px] bg-[linear-gradient(135deg,#A855F7,#06B6D4)] bg-clip-text text-transparent block mb-1">
-                  {s.value}
-                </span>
-                <span className="text-xs font-medium text-text-muted">{s.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Bottom: Social proof */}
-        <div className="flex items-center gap-2.5 pt-8 border-t border-white/[0.06] relative z-10">
-          <div className="flex -space-x-1.5">
-            {["alice", "bob", "carol", "dave"].map(s => (
-              <img key={s} src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${s}`} alt="" className="w-7 h-7 rounded-full border-2 border-bg-base object-cover" />
-            ))}
-          </div>
-          <p className="text-[13px] text-text-muted">
-            <strong className="text-text-primary font-semibold">2,400+</strong> students already onboard
-          </p>
-        </div>
-      </div>
-
-      {/* ── Mobile Header ───────────────────────────────────── */}
-      <div className="sm:hidden flex items-center gap-3 p-5 pb-2">
-        <img src="/logo.png" alt="ESUTSphere" className="w-9 h-9 rounded-full" />
-        <div>
-          <span className="text-base font-bold text-text-primary block">ESUTSphere</span>
-          <span className="text-xs text-text-muted">The Academic Hub for ESUT</span>
-        </div>
-      </div>
-
-      {/* ── Right Panel — Auth Form ─────────────────────────── */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-12 bg-bg-base">
-        <div className="w-full max-w-[420px]" style={{ animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}>
+      {showForgotModal && <ResetPassword initialEmail={email} close={() => setShowForgotModal(false)} />}
           {/* Rejection card */}
           {rejectionData && (
             <div className="bg-error/[0.08] border border-error/25 rounded-2xl p-6 mb-6" style={{ animation: "card-enter 0.4s 0.1s both" }}>
@@ -396,14 +209,14 @@ export default function LoginPage() {
             </div>
           )}
 
-          <h2 className="text-[26px] font-bold text-text-primary mb-1.5">Welcome back</h2>
-          <p className="text-sm text-text-muted mb-8">Sign in to your ESUTSphere account</p>
+          <h1 className="text-[26px] font-bold text-text-primary mb-1.5">Welcome back</h1>
+          <p className="text-sm text-text-muted mb-8">Sign in to catch up with your class.</p>
 
-          {/* Google Button */}
+          <GradeOption />
           <button
             onClick={handleGoogleSignIn}
             disabled={isGoogleLoading}
-            className="w-full h-[52px] bg-white text-[#0F0F1A] font-semibold rounded-xl flex items-center justify-center gap-3 shadow-[0_4px_20px_rgba(0,0,0,0.4)] hover:-translate-y-[2px] hover:shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all disabled:opacity-70 disabled:hover:translate-y-0 mb-5"
+            className="google-button"
           >
             {isGoogleLoading ? (
               <span className="w-5 h-5 border-2 border-[#0F0F1A] border-t-transparent rounded-full animate-spin" />
@@ -418,50 +231,44 @@ export default function LoginPage() {
             Continue with Google
           </button>
 
-          {/* Divider */}
-          <div className="flex items-center gap-3 mb-5">
-            <div className="flex-1 h-px bg-white/[0.08]" />
-            <span className="text-xs font-medium text-text-disabled uppercase tracking-[0.5px]">or continue with email</span>
-            <div className="flex-1 h-px bg-white/[0.08]" />
-          </div>
-
+          <div className="auth-rule">or continue with email</div>
           {/* Email Form */}
           <form onSubmit={handleEmailSignIn} className="space-y-4">
             <div>
-              <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Email</label>
+              <label htmlFor="email" className="block text-[13px] font-medium text-text-secondary mb-1.5">Email</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="email"
-                  value={email}
+                  required id="email" autoComplete="email" value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder="you@esut.edu.ng"
-                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] focus:bg-[rgba(124,58,237,0.04)] transition-all placeholder:text-text-disabled"
+                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] focus:bg-[rgba(91,82,242,0.04)] transition-all placeholder:text-text-disabled"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Password</label>
+              <label htmlFor="password" className="block text-[13px] font-medium text-text-secondary mb-1.5">Password</label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showPassword ? "text" : "password"}
-                  value={password}
+                  required id="password" autoComplete="current-password" value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-12 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] focus:bg-[rgba(124,58,237,0.04)] transition-all placeholder:text-text-disabled"
+                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-12 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] focus:bg-[rgba(91,82,242,0.04)] transition-all placeholder:text-text-disabled"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-disabled hover:text-text-muted transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                 </button>
               </div>
               <div className="text-right mt-1">
-                <button type="button" onClick={() => { setShowForgotModal(true); setForgotEmail(email); }} className="text-[13px] font-medium text-brand hover:text-brand-light transition-colors">
+                <button type="button" onClick={() => { setShowForgotModal(true); }} className="text-[13px] font-medium text-brand hover:text-brand-light transition-colors">
                   Forgot password?
                 </button>
               </div>
@@ -470,13 +277,13 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading || !email || !password}
-              className="w-full h-[52px] bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[15px] font-bold rounded-xl flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] hover:shadow-[0_12px_36px_rgba(124,58,237,0.5)] transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:shadow-none"
+              className="w-full h-[52px] bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-[15px] font-bold rounded-xl flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_12px_36px_rgba(91,82,242,0.5)] transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:shadow-none"
             >
               {isLoading ? (
                 <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
                 <>
-                  <ArrowRight className="w-4 h-4" /> Sign In
+                  Sign in <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
@@ -489,8 +296,6 @@ export default function LoginPage() {
               Sign up
             </Link>
           </p>
-        </div>
-      </div>
-    </div>
+    </AccountShell>
   );
 }

@@ -87,7 +87,7 @@ export default function ClassAdminOverview() {
       {/* Stats Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-7">
         {[
-          { label: "Class Members", value: members.length, color: "#06B6D4", rgb: "6,182,212", icon: Users },
+          { label: "Class Members", value: members.length, color: "#0F9996", rgb: "15,153,150", icon: Users },
           { label: "Pending Approvals", value: pending.length, color: "#F59E0B", rgb: "245,158,11", icon: Clock },
           { label: "Approved This Month", value: members.filter(m => {
             const ts = m.createdAt as { seconds?: number };

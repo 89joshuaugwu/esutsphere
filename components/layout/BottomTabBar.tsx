@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, BookOpen, Plus, Bell, Compass } from "lucide-react";
+import { Home, BookOpen, Library, Bell, Compass } from "lucide-react";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
 const TABS = [
   { label: "Home", href: "/feed", icon: Home },
   { label: "Blog", href: "/blog", icon: BookOpen },
-  { label: "Upload", href: "/library", icon: Plus, isFab: true },
+  { label: "Library", href: "/library", icon: Library, isFab: true },
   { label: "Alerts", href: "/notifications", icon: Bell },
   { label: "Explore", href: "/explore", icon: Compass },
 ];
@@ -30,9 +30,9 @@ export default function BottomTabBar() {
         if (tab.isFab) {
           return (
             <Link
-              key="fab"
+              key="fab" aria-label="Library"
               href={tab.href}
-              className="relative -top-[20px] w-[50px] h-[50px] rounded-full bg-[linear-gradient(135deg,#7C3AED,#06B6D4)] text-white shadow-[0_6px_20px_rgba(124,58,237,0.5)] flex items-center justify-center transition-transform active:scale-[0.92] border-4 border-bg-base"
+              className="relative -top-[20px] w-[50px] h-[50px] rounded-full bg-[linear-gradient(135deg,#5B52F2,#0F9996)] text-white shadow-[0_6px_20px_rgba(91,82,242,0.5)] flex items-center justify-center transition-transform active:scale-[0.92] border-4 border-bg-base"
               style={{ marginBottom: "8px" }}
             >
               <Icon className="w-6 h-6" />

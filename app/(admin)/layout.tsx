@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Logo from "@/components/ui/Logo";
+import { ThemeButton } from "@/hooks/useTheme";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -38,11 +40,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [pendingCount, setPendingCount] = useState(0);
   const [reportCount, setReportCount] = useState(0);
   const [classPendingCount, setClassPendingCount] = useState(0);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
+  const [openRoute, setOpenRoute] = useState<string|null>(null);
+  const mobileMenuOpen = openRoute === pathname;
+  const setMobileMenuOpen = (open:boolean) => setOpenRoute(open ? pathname : null);
 
   const isSuperAdmin = user?.role === "super_admin";
   const isClassAdmin = user?.role === "class_admin";
@@ -51,10 +51,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   // Determine which nav to show
   const activeNav = isClassAdminRoute ? CLASS_ADMIN_NAV : SUPER_ADMIN_NAV;
-  const panelLabel = isClassAdminRoute ? "📋 Class Admin" : "⚡ Super Admin";
+  const panelLabel = isClassAdminRoute ? "Class admin" : "Super admin";
   const panelColor = isClassAdminRoute
     ? { bg: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.2)", text: "#F59E0B", accent: "#FCD34D" }
-    : { bg: "rgba(124,58,237,0.10)", border: "1px solid rgba(124,58,237,0.2)", text: "#A855F7", accent: "#A855F7" };
+    : { bg: "rgba(91,82,242,0.10)", border: "1px solid rgba(91,82,242,0.2)", text: "#7168F5", accent: "#7168F5" };
 
   useEffect(() => {
     if (loading) return;
@@ -104,7 +104,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  if (!user || (!isSuperAdmin && !isClassAdmin)) return null;
+  if (!user || (isAdminRoute ? !isSuperAdmin : !isClassAdmin && !isSuperAdmin)) return null;
 
   const getBadgeValue = (badge?: "amber" | "red") => {
     if (!badge) return 0;
@@ -127,10 +127,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           {mobileMenuOpen ? <X className="w-5.5 h-5.5" /> : <Menu className="w-5.5 h-5.5" />}
         </button>
 
-        <Link href="/feed" className="flex items-center gap-2 shrink-0">
-          <img src="/logo.png" alt="ESUTSphere" className="w-[28px] h-[28px] rounded-full object-cover" />
-          <span className="text-[14px] font-bold text-text-primary hidden xs:block">ESUTSphere</span>
-        </Link>
+        <Logo size="sm" href="/feed" className="admin-brand" />
 
         <div className="flex items-center gap-1 ml-1 sm:ml-2">
           <ChevronRight className="w-3 h-3 text-text-disabled" />
@@ -142,13 +139,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </span>
         </div>
 
-        <div className="ml-auto flex items-center gap-2.5">
+        <div className="ml-auto flex items-center gap-2.5"><ThemeButton />
           {/* If super admin is on class-admin pages, show link to admin panel */}
           {isSuperAdmin && isClassAdminRoute && (
             <Link
               href="/admin"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all"
-              style={{ background: "rgba(124,58,237,0.08)", border: "1px solid rgba(124,58,237,0.15)", color: "#A855F7" }}
+              style={{ background: "rgba(91,82,242,0.08)", border: "1px solid rgba(91,82,242,0.15)", color: "#7168F5" }}
             >
               <Shield className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Admin Panel</span>
@@ -181,7 +178,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <div
               className="w-8 h-8 rounded-lg flex items-center justify-center text-[14px]"
-              style={{ background: isClassAdminRoute ? "rgba(245,158,11,0.2)" : "rgba(124,58,237,0.2)" }}
+              style={{ background: isClassAdminRoute ? "rgba(245,158,11,0.2)" : "rgba(91,82,242,0.2)" }}
             >
               <Shield className="w-4 h-4" style={{ color: panelColor.accent }} />
             </div>
@@ -192,7 +189,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <p className="text-[10px] text-text-disabled">
                 {isClassAdminRoute && user.classAdminDept
                   ? `${user.classAdminDept} · ${user.classAdminLevel}`
-                  : "ESUTSphere v2.0"
+                  : "AcadeSphere"
                 }
               </p>
             </div>
@@ -286,7 +283,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <div
               className="w-8 h-8 rounded-lg flex items-center justify-center text-[14px]"
-              style={{ background: isClassAdminRoute ? "rgba(245,158,11,0.2)" : "rgba(124,58,237,0.2)" }}
+              style={{ background: isClassAdminRoute ? "rgba(245,158,11,0.2)" : "rgba(91,82,242,0.2)" }}
             >
               <Shield className="w-4 h-4" style={{ color: panelColor.accent }} />
             </div>
@@ -297,7 +294,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <p className="text-[10px] text-text-disabled">
                 {isClassAdminRoute && user.classAdminDept
                   ? `${user.classAdminDept} · ${user.classAdminLevel}`
-                  : "ESUTSphere v2.0"
+                  : "AcadeSphere"
                 }
               </p>
             </div>

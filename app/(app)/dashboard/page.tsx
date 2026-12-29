@@ -1,4 +1,8 @@
 "use client";
+import { useFCM } from "@/hooks/useFCM";
+import type {Document as StudyDocument, Bookmark as SavedItem, Notification as Activity} from "@/types";
+import { accountFetch } from "@/lib/api-client";
+
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -17,20 +21,22 @@ import { EmailAuthProvider, linkWithCredential } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import toast from "react-hot-toast";
 
-function useCountUp(target: number, duration = 1200) {
+function StatValue({target}: {target:number}) {
+  const duration = 950;
   const [count, setCount] = useState(0);
   useEffect(() => {
     const start = Date.now();
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = setInterval(() => {
       const elapsed = Date.now() - start;
-      const progress = Math.min(elapsed / duration, 1);
+      const progress = reduce ? 1 : Math.min(elapsed / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
       setCount(Math.floor(eased * target));
       if (progress >= 1) clearInterval(timer);
     }, 16);
     return () => clearInterval(timer);
   }, [target, duration]);
-  return count;
+  return <>{count.toLocaleString("en-NG")}</>;
 }
 
 type DashTab = "overview" | "uploads" | "bookmarks" | "settings";
@@ -52,14 +58,14 @@ function timeAgo(date: Date) {
 }
 
 function DashboardUploadsTab({ userId }: { userId?: string }) {
-  const [uploads, setUploads] = useState<any[]>([]);
+  const [uploads, setUploads] = useState<(StudyDocument)[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!userId) return;
     const q = query(collection(db, "documents"), where("uploaderId", "==", userId), orderBy("createdAt", "desc"));
     const unsub = onSnapshot(q, (snap) => {
-      setUploads(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setUploads(snap.docs.map(d => ({ ...d.data(), id:d.id } as StudyDocument)));
       setLoading(false);
     });
     return () => unsub();
@@ -75,7 +81,7 @@ function DashboardUploadsTab({ userId }: { userId?: string }) {
       {uploads.length === 0 ? (
         <div className="p-8 text-center bg-[rgba(18,18,32,0.7)] border border-white/[0.07] rounded-2xl">
           <Upload className="w-10 h-10 text-text-disabled mx-auto mb-3" />
-          <p className="text-text-muted mb-4">You haven't uploaded any documents yet.</p>
+          <p className="text-text-muted mb-4">You haven’t uploaded any documents yet.</p>
           <Link href="/library" className="px-4 py-2 bg-brand/10 text-brand-light border border-brand/20 rounded-full text-sm font-semibold hover:bg-brand/20 transition-all">Upload Now</Link>
         </div>
       ) : (
@@ -98,14 +104,14 @@ function DashboardUploadsTab({ userId }: { userId?: string }) {
 }
 
 function DashboardBookmarksTab({ userId }: { userId?: string }) {
-  const [bookmarks, setBookmarks] = useState<any[]>([]);
+  const [bookmarks, setBookmarks] = useState<(SavedItem)[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!userId) return;
     const q = query(collection(db, "bookmarks"), where("userId", "==", userId), orderBy("createdAt", "desc"));
     const unsub = onSnapshot(q, (snap) => {
-      setBookmarks(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setBookmarks(snap.docs.map(d => ({ ...d.data(), id:d.id } as SavedItem)));
       setLoading(false);
     });
     return () => unsub();
@@ -136,13 +142,13 @@ function DashboardBookmarksTab({ userId }: { userId?: string }) {
 }
 
 function DashboardOverviewTab({ userId }: { userId?: string }) {
-  const [activities, setActivities] = useState<any[]>([]);
+  const [activities, setActivities] = useState<(Activity & {title?:string})[]>([]);
   
   useEffect(() => {
     if (!userId) return;
     const q = query(collection(db, "notifications"), where("recipientId", "==", userId), orderBy("createdAt", "desc"), limit(5));
     const unsub = onSnapshot(q, (snap) => {
-      setActivities(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setActivities(snap.docs.map(d => ({ ...d.data(), id:d.id } as Activity & {title?:string})));
     });
     return () => unsub();
   }, [userId]);
@@ -197,18 +203,14 @@ export default function DashboardPage() {
   const { user, refreshUser } = useAuth();
   const { theme, setTheme } = useTheme();
   // 2FA state
-  const [twoFaEmail, setTwoFaEmail] = useState(false);
-  const [twoFaGoogle, setTwoFaGoogle] = useState(false);
+  const twoFaEmail = !!user?.twoFactorEnabled && !!user.twoFactorMethods?.includes("email");
+  const twoFaGoogle = !!user?.twoFactorEnabled && !!user.twoFactorMethods?.includes("google");
   const [showLinkPasswordOtp, setShowLinkPasswordOtp] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [linkingPassword, setLinkingPassword] = useState(false);
   const [showMfaModal, setShowMfaModal] = useState(false);
   const [mfaTarget, setMfaTarget] = useState<"email" | "google" | null>(null);
-  
-  // Admin notification emails
-  const [newAdminEmail, setNewAdminEmail] = useState("");
-  const [adminEmails, setAdminEmails] = useState<string[]>([]);
   
   // Loading states
   const [savingProfile, setSavingProfile] = useState(false);
@@ -253,15 +255,7 @@ export default function DashboardPage() {
       }
     }
     fetchCounts();
-  }, [user, refreshUser]);
-
-  useEffect(() => {
-    if (user) {
-      setTwoFaEmail(!!(user as any).twoFactorEnabled && (user as any).twoFactorMethods?.includes("email"));
-      setTwoFaGoogle(!!(user as any).twoFactorEnabled && (user as any).twoFactorMethods?.includes("google"));
-      setAdminEmails((user as any).notificationEmails || []);
-    }
-  }, [user]);
+  }, [user?.uid, refreshUser]);
 
   const greeting = () => {
     const h = new Date().getHours();
@@ -271,8 +265,8 @@ export default function DashboardPage() {
   };
 
   const stats = [
-    { icon: Upload, label: "Uploads", value: dynStats.uploadsCount, gradient: "linear-gradient(90deg, #7C3AED, #A855F7)", iconBg: "rgba(124,58,237,0.12)", iconBorder: "rgba(124,58,237,0.2)" },
-    { icon: Users, label: "Followers", value: dynStats.followersCount, gradient: "linear-gradient(90deg, #06B6D4, #22D3EE)", iconBg: "rgba(6,182,212,0.12)", iconBorder: "rgba(6,182,212,0.2)" },
+    { icon: Upload, label: "Uploads", value: dynStats.uploadsCount, gradient: "linear-gradient(90deg, #5B52F2, #7168F5)", iconBg: "rgba(91,82,242,0.12)", iconBorder: "rgba(91,82,242,0.2)" },
+    { icon: Users, label: "Followers", value: dynStats.followersCount, gradient: "linear-gradient(90deg, #0F9996, #22D3EE)", iconBg: "rgba(15,153,150,0.12)", iconBorder: "rgba(15,153,150,0.2)" },
     { icon: BellIcon, label: "Subscribers", value: dynStats.subscribersCount, gradient: "linear-gradient(90deg, #EC4899, #F43F5E)", iconBg: "rgba(236,72,153,0.12)", iconBorder: "rgba(236,72,153,0.2)" },
     { icon: Download, label: "Downloads", value: user?.totalDownloads || 0, gradient: "linear-gradient(90deg, #F59E0B, #FCD34D)", iconBg: "rgba(245,158,11,0.12)", iconBorder: "rgba(245,158,11,0.2)" },
     { icon: Sparkles, label: "Points", value: user?.points || 0, gradient: "linear-gradient(90deg, #10B981, #34D399)", iconBg: "rgba(16,185,129,0.12)", iconBorder: "rgba(16,185,129,0.2)" },
@@ -315,7 +309,6 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 md:gap-3.5 mb-6 md:mb-7">
         {stats.map(s => {
           const StatIcon = s.icon;
-          const animatedValue = useCountUp(s.value);
           return (
             <div
               key={s.label}
@@ -325,7 +318,7 @@ export default function DashboardPage() {
               <div className="w-9 h-9 md:w-10 md:h-10 rounded-[10px] flex items-center justify-center mb-2.5 md:mb-3" style={{ background: s.iconBg, border: `1px solid ${s.iconBorder}` }}>
                 <StatIcon className="w-[17px] h-[17px] md:w-[19px] md:h-[19px] text-text-muted" style={{ color: 'inherit' }} />
               </div>
-              <span className="font-display text-[24px] md:text-[28px] text-text-primary block mb-1 leading-none">{animatedValue.toLocaleString()}</span>
+              <span className="font-display text-[24px] md:text-[28px] text-text-primary block mb-1 leading-none"><StatValue target={s.value}/></span>
               <span className="text-[11px] md:text-[12px] font-medium text-text-muted">{s.label}</span>
             </div>
           );
@@ -405,8 +398,8 @@ export default function DashboardPage() {
                       await updateDoc(doc(db, "users", user.uid), { displayName, bio });
                       toast.success("Profile updated");
                       refreshUser();
-                    } catch (err: any) {
-                      toast.error("Failed to save: " + err.message);
+                    } catch (err: unknown) {
+                      toast.error("Failed to save: " + (err instanceof Error ? err.message : "Please try again."));
                     }
                   }} className="p-[22px] space-y-5">
                     {/* Profile Photo */}
@@ -420,14 +413,14 @@ export default function DashboardPage() {
                             toast.loading("Uploading avatar...", { id: "avatar-upload" });
                             const fd = new FormData();
                             fd.append("file", file);
-                            const res = await fetch("/api/upload", { method: "POST", body: fd });
+                            const res = await accountFetch("/api/upload", { method: "POST", body: fd });
                             const data = await res.json();
                             if (!res.ok) throw new Error(data.error);
                             await updateDoc(doc(db, "users", user.uid), { profilePicture: data.url });
                             toast.success("Avatar updated", { id: "avatar-upload" });
                             refreshUser();
-                          } catch (err: any) {
-                            toast.error("Upload failed: " + err.message, { id: "avatar-upload" });
+                          } catch (err: unknown) {
+                            toast.error("Upload failed: " + (err instanceof Error ? err.message : "Please try again."), { id: "avatar-upload" });
                           }
                         }} />
                         <button type="button" onClick={() => document.getElementById("avatar-photo-input")?.click()} className="h-[34px] px-3.5 rounded-lg bg-brand/[0.12] border border-brand/30 text-brand-light text-[13px] font-semibold hover:bg-brand/[0.22] transition-all flex items-center gap-1.5">
@@ -453,14 +446,14 @@ export default function DashboardPage() {
                             toast.loading("Uploading cover...", { id: "cover-upload" });
                             const fd = new FormData();
                             fd.append("file", file);
-                            const res = await fetch("/api/upload", { method: "POST", body: fd });
+                            const res = await accountFetch("/api/upload", { method: "POST", body: fd });
                             const data = await res.json();
                             if (!res.ok) throw new Error(data.error);
                             await updateDoc(doc(db, "users", user.uid), { coverPhoto: data.url });
                             toast.success("Cover updated", { id: "cover-upload" });
                             refreshUser();
-                          } catch (err: any) {
-                            toast.error("Upload failed: " + err.message, { id: "cover-upload" });
+                          } catch (err: unknown) {
+                            toast.error("Upload failed: " + (err instanceof Error ? err.message : "Please try again."), { id: "cover-upload" });
                           }
                         }} />
                       <div
@@ -497,7 +490,7 @@ export default function DashboardPage() {
                     {/* Editable Fields */}
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[13px] font-medium text-text-secondary">Display Name</label>
-                      <input type="text" name="displayName" defaultValue={user?.displayName || ""} className="h-11 bg-white/[0.04] border border-white/10 rounded-[10px] px-3.5 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] transition-all" />
+                      <input type="text" name="displayName" defaultValue={user?.displayName || ""} className="h-11 bg-white/[0.04] border border-white/10 rounded-[10px] px-3.5 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.12)] transition-all" />
                     </div>
                     {/* Read-only: Username */}
                     <div className="flex flex-col gap-1.5">
@@ -509,7 +502,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex flex-col gap-1.5">
                       <label className="text-[13px] font-medium text-text-secondary">Bio</label>
-                      <textarea name="bio" defaultValue={user?.bio || ""} maxLength={160} rows={3} className="bg-white/[0.04] border border-white/10 rounded-[10px] p-3.5 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.12)] transition-all resize-none" />
+                      <textarea name="bio" defaultValue={user?.bio || ""} maxLength={160} rows={3} className="bg-white/[0.04] border border-white/10 rounded-[10px] p-3.5 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.12)] transition-all resize-none" />
                     </div>
                     {/* Read-only fields */}
                     {[
@@ -524,7 +517,7 @@ export default function DashboardPage() {
                         </div>
                       </div>
                     ))}
-                    <button type="submit" disabled={savingProfile} className="h-[42px] px-[22px] rounded-[10px] bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-sm font-bold shadow-[0_4px_14px_rgba(124,58,237,0.35)] hover:-translate-y-px hover:shadow-[0_6px_20px_rgba(124,58,237,0.5)] transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                    <button type="submit" disabled={savingProfile} className="h-[42px] px-[22px] rounded-[10px] bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-sm font-bold shadow-[0_4px_14px_rgba(91,82,242,0.35)] hover:-translate-y-px hover:shadow-[0_6px_20px_rgba(91,82,242,0.5)] transition-all disabled:opacity-50 disabled:cursor-not-allowed">
                       {savingProfile ? "Saving..." : "Save Changes"}
                     </button>
                   </form>
@@ -554,7 +547,7 @@ export default function DashboardPage() {
                             onClick={() => setTheme(opt.id)}
                             className={`flex-1 flex flex-col items-center gap-2 py-4 rounded-xl border transition-all duration-200 ${
                               isActive
-                                ? 'bg-brand/[0.14] border-brand/40 text-brand-light shadow-[0_0_16px_rgba(124,58,237,0.15)]'
+                                ? 'bg-brand/[0.14] border-brand/40 text-brand-light shadow-[0_0_16px_rgba(91,82,242,0.15)]'
                                 : 'bg-white/[0.02] border-white/[0.07] text-text-muted hover:bg-white/[0.05] hover:text-text-secondary'
                             }`}
                           >
@@ -617,7 +610,6 @@ export default function DashboardPage() {
                               setMfaTarget("email");
                               setShowMfaModal(true);
                             } else {
-                              setTwoFaEmail(false);
                               if (!user) return;
                               const methods = twoFaGoogle ? ["google"] : [];
                               await updateDoc(doc(db, "users", user.uid), {
@@ -653,7 +645,6 @@ export default function DashboardPage() {
                               setMfaTarget("google");
                               setShowMfaModal(true);
                             } else {
-                              setTwoFaGoogle(false);
                               if (!user) return;
                               const methods = twoFaEmail ? ["email"] : [];
                               await updateDoc(doc(db, "users", user.uid), {
@@ -696,8 +687,8 @@ export default function DashboardPage() {
                                 const credential = EmailAuthProvider.credential(auth.currentUser.email, pw);
                                 await linkWithCredential(auth.currentUser, credential);
                                 toast.success("Password login added successfully!");
-                              } catch (err: any) {
-                                toast.error(err.message || "Failed to add password");
+                              } catch (err: unknown) {
+                                toast.error((err instanceof Error ? err.message : "Please try again.") || "Failed to add password");
                               }
                             }
                           }}
@@ -739,15 +730,15 @@ export default function DashboardPage() {
                       await updateDoc(doc(db, "users", user.uid), { socials });
                       toast.success("Social links updated");
                       refreshUser();
-                    } catch (err: any) {
-                      toast.error("Failed to save: " + err.message);
+                    } catch (err: unknown) {
+                      toast.error("Failed to save: " + (err instanceof Error ? err.message : "Please try again."));
                     }
                   }} className="p-[22px] space-y-4">
                     
                     {/* Input Group Template */}
                     {[
                       { id: "whatsapp", label: "WhatsApp Number", icon: "💬", placeholder: "e.g. +234800000000" },
-                      { id: "twitter", label: "X (Twitter) Username", icon: "🐦", placeholder: "e.g. esutsphere" },
+                      { id: "twitter", label: "X (Twitter) Username", icon: "🐦", placeholder: "e.g. acadesphere" },
                       { id: "facebook", label: "Facebook Profile Link", icon: "📘", placeholder: "e.g. https://facebook.com/yourname" },
                       { id: "telegram", label: "Telegram Username", icon: "✈️", placeholder: "e.g. yourname" },
                       { id: "instagram", label: "Instagram Username", icon: "📸", placeholder: "e.g. yourname" },
@@ -766,7 +757,7 @@ export default function DashboardPage() {
                     ))}
 
                     <div className="pt-4 border-t border-white/[0.06] mt-6 flex justify-end">
-                      <button type="submit" className="h-10 px-6 bg-brand text-white text-[13.5px] font-bold rounded-xl hover:bg-brand-light transition-all shadow-[0_4px_12px_rgba(124,58,237,0.3)]">
+                      <button type="submit" className="h-10 px-6 bg-brand text-white text-[13.5px] font-bold rounded-xl hover:bg-brand-light transition-all shadow-[0_4px_12px_rgba(91,82,242,0.3)]">
                         Save Links
                       </button>
                     </div>
@@ -794,7 +785,7 @@ export default function DashboardPage() {
                     { id: "weeklyDigest", label: "Weekly digest", desc: "Summary of your weekly activity", default: false },
                     { id: "emailNotifications", label: "Email notifications", desc: "Receive notifications via email", default: false },
                   ].map((n, i) => {
-                    const prefs = (user as any)?.notificationPreferences || {};
+                    const prefs = user?.notificationPreferences || {};
                     const isChecked = typeof prefs[n.id] === "boolean" ? prefs[n.id] : n.default;
                     
                     return (
@@ -814,7 +805,7 @@ export default function DashboardPage() {
                                   [`notificationPreferences.${n.id}`]: e.target.checked
                                 });
                                 toast.success("Preferences updated");
-                              } catch (err: any) {
+                              } catch (err: unknown) {
                                 toast.error("Failed to update preferences");
                               }
                             }}
@@ -845,14 +836,12 @@ export default function DashboardPage() {
           setShowMfaModal(false);
           if (!user || !mfaTarget) return;
           try {
-            const currentMethods = (user as any)?.twoFactorMethods || [];
+            const currentMethods = user?.twoFactorMethods || [];
             const enabledMethods = [...new Set([...currentMethods, mfaTarget])];
             await updateDoc(doc(db, "users", user.uid), {
               twoFactorEnabled: true,
               twoFactorMethods: enabledMethods,
             });
-            if (mfaTarget === "email") setTwoFaEmail(true);
-            if (mfaTarget === "google") setTwoFaGoogle(true);
             toast.success(`2FA setup complete for ${mfaTarget} login`);
           } catch {
             toast.error("Failed to save 2FA setup");
@@ -864,7 +853,7 @@ export default function DashboardPage() {
 }
 
 function PushNotificationSetting() {
-  const { permission, requestPermissionAndGetToken } = require("@/hooks/useFCM").useFCM();
+  const { permission, requestPermissionAndGetToken } = useFCM();
   
   const isEnabled = permission === 'granted';
 

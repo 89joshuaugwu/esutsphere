@@ -2,11 +2,12 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithPopup, createUserWithEmailAndPassword } from "firebase/auth";
-import { auth, googleProvider, db } from "@/lib/firebase";
+import { auth, googleProvider, db, firebaseReady } from "@/lib/firebase";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { Mail, Lock, Eye, EyeOff, ArrowRight, User } from "lucide-react";
+import { AccountShell, GradeOption } from "@/components/auth/AccountShell";
 import OtpModal from "@/components/auth/OtpModal";
 
 export default function SignupPage() {
@@ -26,13 +27,14 @@ export default function SignupPage() {
   const router = useRouter();
 
   useEffect(() => {
+    if (!firebaseReady) return;
     const unsub = onSnapshot(doc(db, "settings", "global"), (snap) => {
       if (snap.exists()) {
         const data = snap.data();
         setMaintenanceMode(data.maintenanceMode ?? false);
         setRegistrationOpen(data.registrationOpen ?? true);
       }
-    });
+    }, () => {});
     return () => unsub();
   }, []);
 
@@ -56,11 +58,13 @@ export default function SignupPage() {
       toast.error("Registration is temporarily closed.");
       return;
     }
+    if (!firebaseReady) return toast.error("Account access is temporarily unavailable.");
     setIsGoogleLoading(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
       await handlePostAuth(result.user.uid);
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as {code?:string;message?:string};
       if (error.code !== "auth/popup-closed-by-user") {
         toast.error(error.message || "Failed to sign up with Google");
       }
@@ -83,6 +87,7 @@ export default function SignupPage() {
       toast.error("Password must be at least 6 characters.");
       return;
     }
+    if (!firebaseReady) return toast.error("Account access is temporarily unavailable.");
     setIsLoading(true);
     try {
       const result = await createUserWithEmailAndPassword(auth, email, password);
@@ -91,7 +96,8 @@ export default function SignupPage() {
       // Show OTP verification modal instead of immediately redirecting
       setPendingUid(result.user.uid);
       setShowOtpModal(true);
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as {code?:string;message?:string};
       if (error.code === "auth/email-already-in-use") {
         toast.error("An account with this email already exists. Try signing in.");
       } else {
@@ -111,7 +117,7 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col sm:flex-row">
+    <AccountShell>
       {/* Email Verification OTP Modal */}
       <OtpModal
         isOpen={showOtpModal}
@@ -123,71 +129,8 @@ export default function SignupPage() {
         title="Verify Your Email"
         description="We sent a 6-digit code to"
       />
-      {/* ── Left Panel ─────────────────────────────────────── */}
-      <div
-        className="hidden sm:flex sm:w-[45%] flex-col justify-between p-10 lg:p-12 relative overflow-hidden auth-left-panel"
-      >
-        <div className="absolute -bottom-[100px] -right-[100px] w-[350px] h-[350px] rounded-full bg-[radial-gradient(circle,rgba(124,58,237,0.15)_0%,transparent_65%)] blur-[40px] pointer-events-none" />
-
-        <div className="flex items-center gap-3 relative z-10">
-          <img src="/logo.png" alt="ESUTSphere" className="w-10 h-10 rounded-full" />
-          <span className="text-xl font-bold text-text-primary">ESUTSphere</span>
-        </div>
-
-        <div className="relative z-10">
-          <h1 className="font-display text-[clamp(28px,3vw,38px)] text-text-primary leading-[1.2] mb-3">
-            Join{" "}
-            <span className="bg-[linear-gradient(135deg,#A855F7,#06B6D4)] bg-clip-text text-transparent">
-              ESUTSphere.
-            </span>
-          </h1>
-          <p className="text-[15px] text-text-muted leading-6 max-w-[300px]">
-            The premier academic hub for ESUT students and lecturers.
-          </p>
-
-          <div className="grid grid-cols-2 gap-3 mt-10">
-            {[
-              { value: "5,000+", label: "Active Students" },
-              { value: "200+", label: "Lecturers" },
-              { value: "50+", label: "Departments" },
-              { value: "1,000+", label: "Resources Shared" },
-            ].map(s => (
-              <div key={s.label} className="bg-white/[0.04] border border-white/[0.08] rounded-[14px] p-3.5 lg:p-4">
-                <span className="font-display text-[28px] bg-[linear-gradient(135deg,#A855F7,#06B6D4)] bg-clip-text text-transparent block mb-1">
-                  {s.value}
-                </span>
-                <span className="text-xs font-medium text-text-muted">{s.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 pt-8 border-t border-white/[0.06] relative z-10">
-          <div className="flex -space-x-1.5">
-            {["alice", "bob", "carol", "dave"].map(s => (
-              <img key={s} src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${s}`} alt="" className="w-7 h-7 rounded-full border-2 border-bg-base object-cover" />
-            ))}
-          </div>
-          <p className="text-[13px] text-text-muted">
-            <strong className="text-text-primary font-semibold">2,400+</strong> students already onboard
-          </p>
-        </div>
-      </div>
-
-      {/* ── Mobile Header ──────────────────────────────────── */}
-      <div className="sm:hidden flex items-center gap-3 p-5 pb-2">
-        <img src="/logo.png" alt="ESUTSphere" className="w-9 h-9 rounded-full" />
-        <div>
-          <span className="text-base font-bold text-text-primary block">ESUTSphere</span>
-          <span className="text-xs text-text-muted">The Academic Hub for ESUT</span>
-        </div>
-      </div>
-
-      {/* ── Right Panel — Signup Form ──────────────────────── */}
-      <div className="flex-1 flex items-start sm:items-center justify-center p-6 sm:p-10 lg:p-12 bg-bg-base overflow-y-auto">
-        <div className="w-full max-w-[420px]" style={{ animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}>
-          <h2 className="text-[26px] font-bold text-text-primary mb-1.5">Create an account</h2>
-          <p className="text-sm text-text-muted mb-7">Join the ESUTSphere community</p>
+          <h1 className="text-[26px] font-bold text-text-primary mb-1.5">Create an account</h1>
+          <p className="text-sm text-text-muted mb-7">Join your classmates and lecturers at ESUT.</p>
 
           {(!registrationOpen || maintenanceMode) && (
             <div className="bg-error/[0.08] border border-error/25 rounded-2xl p-5 mb-6">
@@ -198,11 +141,11 @@ export default function SignupPage() {
             </div>
           )}
 
-          {/* Google Button */}
+          <GradeOption />
           <button
             onClick={handleGoogleSignUp}
             disabled={isGoogleLoading || !registrationOpen || maintenanceMode}
-            className="w-full h-[52px] bg-white text-[#0F0F1A] font-semibold rounded-xl flex items-center justify-center gap-3 shadow-[0_4px_20px_rgba(0,0,0,0.4)] hover:-translate-y-[2px] hover:shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all disabled:opacity-70 disabled:hover:translate-y-0 mb-5"
+            className="google-button"
           >
             {isGoogleLoading ? (
               <span className="w-5 h-5 border-2 border-[#0F0F1A] border-t-transparent rounded-full animate-spin" />
@@ -217,112 +160,80 @@ export default function SignupPage() {
             Continue with Google
           </button>
 
-          {/* Divider */}
-          <div className="flex items-center gap-3 mb-5">
-            <div className="flex-1 h-px bg-white/[0.08]" />
-            <span className="text-xs font-medium text-text-disabled uppercase tracking-[0.5px]">or continue with email</span>
-            <div className="flex-1 h-px bg-white/[0.08]" />
+          <div className="auth-rule">or continue with email</div>
+          <div className="role-picker" role="group" aria-label="Account type">
+            {(["student","lecturer"] as const).map(role =>
+              <button type="button" key={role} aria-pressed={selectedRole === role}
+                onClick={()=>setSelectedRole(role)}>{role === "student" ? "Student" : "Lecturer"}</button>)}
           </div>
-
-          {/* Role Selector — Preview only */}
-          <div className="grid grid-cols-2 gap-3 mb-6">
-            {([
-              { key: "student" as const, icon: "🎓", label: "Student", desc: "ESUT undergraduate or postgraduate" },
-              { key: "lecturer" as const, icon: "📖", label: "Lecturer", desc: "ESUT teaching or research staff" },
-            ]).map(r => (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => setSelectedRole(r.key)}
-                className={`flex flex-col items-center gap-2.5 p-4 lg:p-5 rounded-[14px] border-2 text-center cursor-pointer transition-all duration-200 ${
-                  selectedRole === r.key
-                    ? "border-brand bg-brand/[0.12] shadow-[0_0_0_4px_rgba(124,58,237,0.12),0_4px_20px_rgba(124,58,237,0.2)]"
-                    : "border-white/10 bg-white/[0.04] hover:border-brand/40 hover:bg-brand/[0.06] hover:-translate-y-[2px]"
-                }`}
-              >
-                <div className={`w-[52px] h-[52px] rounded-[14px] flex items-center justify-center text-2xl border transition-all ${
-                  selectedRole === r.key
-                    ? "bg-brand/25 border-brand/50"
-                    : "bg-brand/[0.12] border-brand/20"
-                }`}>
-                  {r.icon}
-                </div>
-                <span className={`text-[15px] font-semibold ${selectedRole === r.key ? "text-brand-light" : "text-text-secondary"}`}>
-                  {r.label}
-                </span>
-                <span className="text-xs text-text-disabled leading-[18px]">{r.desc}</span>
-              </button>
-            ))}
-          </div>
-
           {/* Email Form */}
           <form onSubmit={handleEmailSignUp} className="space-y-3.5">
             <div>
-              <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Full Name</label>
+              <label htmlFor="fullName" className="block text-[13px] font-medium text-text-secondary mb-1.5">Full Name</label>
               <div className="relative">
                 <User className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  value={fullName}
+                  id="fullName" autoComplete="name" value={fullName}
                   onChange={e => setFullName(e.target.value)}
-                  placeholder="John Doe"
+                  placeholder="Your full name"
                   required
-                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all placeholder:text-text-disabled"
+                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Email</label>
+              <label htmlFor="email" className="block text-[13px] font-medium text-text-secondary mb-1.5">Email</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="email"
-                  value={email}
+                  id="email" autoComplete="email" value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder="you@esut.edu.ng"
                   required
-                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all placeholder:text-text-disabled"
+                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Password</label>
+              <label htmlFor="password" className="block text-[13px] font-medium text-text-secondary mb-1.5">Password</label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showPassword ? "text" : "password"}
-                  value={password}
+                  id="password" autoComplete="new-password" value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="Create a password"
                   required
                   minLength={6}
-                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-12 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all placeholder:text-text-disabled"
+                  className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm pl-10 pr-12 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled"
                 />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-disabled hover:text-text-muted transition-colors">
+                <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-disabled hover:text-text-muted transition-colors">
                   {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                 </button>
               </div>
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Confirm Password</label>
+              <label htmlFor="confirmPassword" className="block text-[13px] font-medium text-text-secondary mb-1.5">Confirm Password</label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-text-disabled absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showConfirm ? "text" : "password"}
-                  value={confirmPassword}
+                  id="confirmPassword" autoComplete="new-password" value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
                   placeholder="Confirm your password"
                   required
-                  className={`w-full h-12 bg-white/[0.04] border rounded-[10px] text-text-primary text-sm pl-10 pr-12 outline-hidden focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all placeholder:text-text-disabled ${
+                  className={`w-full h-12 bg-white/[0.04] border rounded-[10px] text-text-primary text-sm pl-10 pr-12 outline-hidden focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled ${
                     confirmPassword && confirmPassword !== password
                       ? "border-error focus:border-error"
                       : "border-white/10 focus:border-brand"
                   }`}
                 />
-                <button type="button" onClick={() => setShowConfirm(!showConfirm)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-disabled hover:text-text-muted transition-colors">
+                <button type="button" aria-label={showConfirm ? "Hide confirmation" : "Show confirmation"} onClick={() => setShowConfirm(!showConfirm)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-disabled hover:text-text-muted transition-colors">
                   {showConfirm ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                 </button>
               </div>
@@ -331,7 +242,7 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={isLoading || !email || !password || !fullName || password !== confirmPassword || !registrationOpen || maintenanceMode}
-              className="w-full h-[52px] bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[15px] font-bold rounded-xl flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] hover:shadow-[0_12px_36px_rgba(124,58,237,0.5)] transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:shadow-none mt-2"
+              className="w-full h-[52px] bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-[15px] font-bold rounded-xl flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_12px_36px_rgba(91,82,242,0.5)] transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:shadow-none mt-2"
             >
               {isLoading ? (
                 <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -344,8 +255,8 @@ export default function SignupPage() {
           {/* Terms */}
           <p className="text-center text-xs text-text-disabled leading-[18px] mt-4">
             By creating an account, you agree to our{" "}
-            <a href="#" className="text-brand">Terms of Service</a> and{" "}
-            <a href="#" className="text-brand">Privacy Policy</a>.
+            <a href="/terms" className="text-brand">Terms of Service</a> and{" "}
+            <a href="/privacy" className="text-brand">Privacy Policy</a>.
           </p>
 
           {/* Switch */}
@@ -355,8 +266,6 @@ export default function SignupPage() {
               Sign in
             </Link>
           </p>
-        </div>
-      </div>
-    </div>
+    </AccountShell>
   );
 }

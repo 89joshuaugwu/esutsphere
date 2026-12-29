@@ -98,7 +98,7 @@ export default function PrivacySelector({
                 <Eye className="w-4 h-4 shrink-0" />
                 <div>
                   <p className="font-semibold text-text-primary text-[13px]">Public</p>
-                  <p className="text-[10.5px] text-text-disabled mt-0.5">Anyone on ESUTSphere can view</p>
+                  <p className="text-[10.5px] text-text-disabled mt-0.5">Anyone on AcadeSphere can view</p>
                 </div>
               </div>
               {privacy === "public" && <Check className="w-4 h-4 text-brand-light" />}

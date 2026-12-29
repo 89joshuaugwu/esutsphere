@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, createContext, useContext, useCallback } from 'react';
-import { auth } from '@/lib/firebase';
+import { auth, firebaseReady } from '@/lib/firebase';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -35,45 +35,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>({
     firebaseUser: null,
     user: null,
-    loading: true,
+    loading: firebaseReady,
     error: null,
   });
 
   // Listen for Firebase auth state changes
   useEffect(() => {
+    if (!firebaseReady) return;
     let unsubUserDoc: (() => void) | null = null;
+    let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      unsubUserDoc?.();
+      unsubUserDoc = null;
       if (firebaseUser) {
         try {
           const user = await getUserByUid(firebaseUser.uid);
+          if (!active || auth.currentUser !== firebaseUser) return;
           setState({ firebaseUser, user, loading: false, error: null });
         } catch (error) {
+          if (!active || auth.currentUser !== firebaseUser) return;
           console.error('Error fetching user profile:', error);
           setState({ firebaseUser, user: null, loading: false, error: 'Failed to load profile' });
         }
 
         const { doc, onSnapshot } = await import('firebase/firestore');
         const { db } = await import('@/lib/firebase');
+        if (!active || auth.currentUser !== firebaseUser) return;
         unsubUserDoc = onSnapshot(doc(db, 'users', firebaseUser.uid), (docSnap) => {
-          if (docSnap.exists()) {
+          if (!docSnap.exists()) {
+            setState(prev => prev.firebaseUser?.uid === firebaseUser.uid ? { ...prev, user:null } : prev);
+          } else {
             setState(prev => {
               if (prev.firebaseUser?.uid === firebaseUser.uid) {
-                return { ...prev, user: { uid: docSnap.id, ...docSnap.data() } as unknown as User };
+                return { ...prev, user: { ...docSnap.data(), uid:docSnap.id } as unknown as User };
               }
               return prev;
             });
           }
+        }, () => {
+          if (active && auth.currentUser === firebaseUser) setState(prev => ({ ...prev, user:null, error:"Profile unavailable" }));
         });
       } else {
-        if (unsubUserDoc) {
-          unsubUserDoc();
-          unsubUserDoc = null;
-        }
         setState({ firebaseUser: null, user: null, loading: false, error: null });
       }
     });
 
     return () => {
+      active = false;
       unsubscribe();
       if (unsubUserDoc) unsubUserDoc();
     };

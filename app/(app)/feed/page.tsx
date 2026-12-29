@@ -1,50 +1,17 @@
 "use client";
+import { type MemberSuggestion,suggestMembers,accountFetch } from "@/lib/api-client";
+
 import { useState, useEffect, useRef } from "react";
 import FeedPost from "@/components/feed/FeedPost";
 import FeedComposer from "@/components/feed/FeedComposer";
 import { PenSquare, Sparkles, Users, Building2, TrendingUp, UserPlus, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { Timestamp } from "firebase/firestore";
+import { isContentVisible } from "@/lib/privacy";
 import type { FeedPostData } from "@/types";
 import { db } from "@/lib/firebase";
 import { toggleFollow } from "@/lib/firestore";
 import toast from "react-hot-toast";
-
-const now = Timestamp.now();
-
-const MOCK_POSTS: FeedPostData[] = [
-  {
-    id: "p1", authorId: "u1", authorName: "John Doe", authorUsername: "johndoe", authorAvatar: "",
-    title: "How to survive CSC 201 Project Defense",
-    content: "", excerpt: "I just finished my CSC 201 defense and here are some quick tips. The lecturers usually look out for how well you can explain your code, not just if it runs. Make sure you understand every single function you wrote.",
-    tags: ["CSC201", "defense", "tips"], category: "academic",
-    likesCount: 142, commentsCount: 24, viewCount: 890, bookmarksCount: 32, createdAt: now, publishedAt: now,
-  },
-  {
-    id: "p2", authorId: "u2", authorName: "Jane Smith", authorUsername: "janesmith", authorAvatar: "",
-    title: "Just uploaded MTH 201 Past Questions",
-    content: "", excerpt: "Hey guys, I've compiled the past questions for General Mathematics II from 2018 to 2022. It's now available in the library section. Go check it out before the CA next week!",
-    tags: ["MTH201", "pastquestions"], category: "academic",
-    likesCount: 89, commentsCount: 12, viewCount: 450, bookmarksCount: 18,
-    attachedDocId: "doc1", attachedDocTitle: "MTH201 Past Questions 2018-2022", attachedDocType: "past_questions", attachedDocCourseCode: "MTH 201",
-    createdAt: now, publishedAt: now,
-  },
-  {
-    id: "p3", authorId: "u3", authorName: "Ada Nwosu", authorUsername: "ada_nwosu", authorAvatar: "",
-    title: "", content: "",
-    excerpt: "Just finished reading through Dr. Asogwa's compiler construction notes and wow, this man really simplified everything. If you're in 400L CS, go download them from the library ASAP 🔥",
-    tags: ["CSC466", "compilers"], category: "campus_news",
-    likesCount: 67, commentsCount: 8, viewCount: 210, bookmarksCount: 5, createdAt: now, publishedAt: now,
-  },
-  {
-    id: "p4", authorId: "u4", authorName: "Chukwuemeka", authorUsername: "emeka_tech", authorAvatar: "",
-    title: "Best study spots on campus ranked",
-    content: "", excerpt: "Okay, I've tried every corner of ESUT and here's my honest ranking of the best places to read. Number 1 is the new Computer Science building - aircon, good lighting, and barely anyone knows about the 3rd floor reading room.",
-    tags: ["StudySpots", "ESUTLife"], category: "lifestyle",
-    likesCount: 234, commentsCount: 41, viewCount: 1200, bookmarksCount: 78, createdAt: now, publishedAt: now,
-  },
-];
 
 type FeedTab = "for-you" | "following" | "department";
 
@@ -54,7 +21,7 @@ export default function FeedPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [lastDoc, setLastDoc] = useState<any>(null);
+  const [lastDoc, setLastDoc] = useState<import("firebase/firestore").QueryDocumentSnapshot | null>(null);
   const [showComposer, setShowComposer] = useState(false);
   const { user } = useAuth();
   const observerTarget = useRef<HTMLDivElement>(null);
@@ -125,16 +92,21 @@ export default function FeedPage() {
     }
   };
 
-  useEffect(() => {
+  const changeTab = (tab:FeedTab) => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
     setPosts([]);
     setLastDoc(null);
     setHasMore(true);
     setIsLoading(true);
-    fetchPosts();
+  };
+  useEffect(() => {
+    const timer = setTimeout(fetchPosts,0);
+    return () => clearTimeout(timer);
   }, [activeTab]);
 
-  const [topDocs, setTopDocs] = useState<any[]>([]);
-  const [suggestedUsers, setSuggestedUsers] = useState<any[]>([]);
+  const [topDocs, setTopDocs] = useState<import("@/types").Document[]>([]);
+  const [suggestedUsers, setSuggestedUsers] = useState<MemberSuggestion[]>([]);
   const [trendingTags, setTrendingTags] = useState<{tag: string, count: number}[]>([]);
 
   useEffect(() => {
@@ -145,13 +117,10 @@ export default function FeedPage() {
         // Fetch top documents
         const docsQuery = query(collection(db, "documents"), orderBy("downloadCount", "desc"), limit(3));
         const docsSnap = await getDocs(docsQuery);
-        setTopDocs(docsSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+        setTopDocs(docsSnap.docs.filter(d => d.get("isApproved")!==false && isContentVisible(d.data(), user))
+          .map(d => ({ ...d.data(), id: d.id } as import("@/types").Document)));
 
-        // Fetch suggested users
-        const usersQuery = query(collection(db, "users"), limit(5));
-        const usersSnap = await getDocs(usersQuery);
-        // exclude self
-        const users = usersSnap.docs.map(u => ({ id: u.id, ...u.data() })).filter(u => u.id !== user?.uid).slice(0, 3);
+        const users = (await suggestMembers("")).filter(u => u.id !== user?.uid).slice(0,3);
         setSuggestedUsers(users);
 
         // Fetch trending tags (from recent posts)
@@ -159,6 +128,7 @@ export default function FeedPage() {
         const recentPostsSnap = await getDocs(recentPostsQuery);
         const tagCounts: Record<string, number> = {};
         recentPostsSnap.forEach(doc => {
+          if (!isContentVisible(doc.data(), user)) return;
           const tags = doc.data().tags || [];
           tags.forEach((t: string) => {
             tagCounts[t] = (tagCounts[t] || 0) + 1;
@@ -168,9 +138,7 @@ export default function FeedPage() {
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5)
           .map(([tag, count]) => ({ tag, count }));
-        setTrendingTags(sortedTags.length > 0 ? sortedTags : [
-          { tag: "ESUT2025", count: 12 }, { tag: "Exams", count: 8 }, { tag: "CampusLife", count: 5 }
-        ]);
+        setTrendingTags(sortedTags);
 
       } catch (err) {
         console.error("Failed to load sidebar data", err);
@@ -240,7 +208,7 @@ export default function FeedPage() {
           const { resolveMentionRecipients } = await import("@/lib/firestore");
           const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
           if (recipientIds.length > 0) {
-            fetch("/api/notifications/send", {
+            accountFetch("/api/notifications/send", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -263,9 +231,9 @@ export default function FeedPage() {
 
       // Optionally re-fetch or insert at the top
       fetchPosts();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error creating post:", err);
-      toast.error("Failed to post: " + err.message);
+      toast.error("Failed to post: " + (err instanceof Error ? err.message : "Please try again."));
       throw err;
     }
   };
@@ -321,7 +289,7 @@ export default function FeedPage() {
             {tabs.map(tab => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => changeTab(tab.id)}
                 className={`flex items-center gap-[6px] md:gap-[7px] px-3 md:px-5 py-2.5 md:py-3 text-[12px] md:text-sm font-semibold border-b-2 -mb-px transition-all whitespace-nowrap shrink-0 ${
                   activeTab === tab.id
                     ? "text-brand-light border-brand"
@@ -438,7 +406,7 @@ export default function FeedPage() {
       {/* Floating Action Button (FAB) */}
       <button
         onClick={() => setShowComposer(true)}
-        className="fixed bottom-[80px] md:bottom-8 right-5 md:right-8 z-[90] w-14 h-14 rounded-full bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white shadow-[0_8px_32px_rgba(124,58,237,0.5)] flex items-center justify-center hover:scale-[1.05] active:scale-95 transition-transform group"
+        className="fixed bottom-[80px] md:bottom-8 right-5 md:right-8 z-[90] w-14 h-14 rounded-full bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white shadow-[0_8px_32px_rgba(91,82,242,0.5)] flex items-center justify-center hover:scale-[1.05] active:scale-95 transition-transform group"
         title="Create Post"
       >
         <PenSquare className="w-6 h-6 group-hover:rotate-12 transition-transform" />

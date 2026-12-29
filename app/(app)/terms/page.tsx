@@ -20,7 +20,7 @@ export default function TermsPage() {
       {/* ── Content ────────────────────────────────────────── */}
       <section className="py-16 max-w-[760px] mx-auto px-5 w-full text-text-secondary leading-[26px]">
         <p className="text-base mb-8">
-          By accessing and using ESUTSphere, you agree to comply with and be bound by the following terms. Please read them carefully.
+          By accessing and using AcadeSphere, you agree to comply with and be bound by the following terms. Please read them carefully.
         </p>
 
         <div className="space-y-10">
@@ -56,7 +56,7 @@ export default function TermsPage() {
               <Sparkles className="w-5 h-5 text-success" /> 4. Service Availability
             </h2>
             <p className="text-sm">
-              We reserve the right to perform system upgrades, maintenance, and modify or terminate features of ESUTSphere to ensure a high-quality academic environment.
+              We reserve the right to perform system upgrades, maintenance, and modify or terminate features of AcadeSphere to ensure a high-quality academic environment.
             </p>
           </div>
         </div>

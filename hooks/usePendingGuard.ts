@@ -26,8 +26,8 @@ export function usePendingGuard() {
   }, []);
 
   const isPending = user?.approvalStatus !== 'approved';
-  const isSuspended = user?.approvalStatus === 'rejected' && !!(user as any)?.suspendedBy;
-  const isRejected = user?.approvalStatus === 'rejected' && !(user as any)?.suspendedBy;
+  const isSuspended = user?.approvalStatus === 'rejected' && !!user?.suspendedBy;
+  const isRejected = user?.approvalStatus === 'rejected' && !user?.suspendedBy;
 
   const guardAction = useCallback(
     (action?: () => void, customMessage?: string): boolean => {

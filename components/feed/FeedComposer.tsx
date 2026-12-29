@@ -1,10 +1,12 @@
 "use client";
+import { accountFetch } from "@/lib/api-client";
+
 import { useState, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { X, Image as ImageIcon, Hash, Send, Loader2, Smile, FileText, LinkIcon, AtSign } from "lucide-react";
 import toast from "react-hot-toast";
-import { collection, query, where, getDocs, limit } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { suggestMembers, type MemberSuggestion } from "@/lib/api-client";
+type Suggestion = MemberSuggestion & {isSpecial?:boolean};
 import PrivacySelector, { PrivacyType } from "@/components/common/PrivacySelector";
 
 const MAX_CHARS = 500;
@@ -50,7 +52,7 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
 
   // Mentions
   const [mentionQuery, setMentionQuery] = useState("");
-  const [mentionResults, setMentionResults] = useState<any[]>([]);
+  const [mentionResults, setMentionResults] = useState<Suggestion[]>([]);
   const [showMentions, setShowMentions] = useState(false);
   const [cursorPos, setCursorPos] = useState(0);
 
@@ -78,11 +80,11 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const res = await accountFetch("/api/upload", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setImageUrl(data.url);
-    } catch (err: any) {
+    } catch {
       toast.error("Failed to upload image");
     } finally {
       setUploadingImage(false);
@@ -120,10 +122,10 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
     }
   };
 
-  const autoResize = async (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
+  const autoResize = async (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
+    const val = e.currentTarget.value;
     setContent(val);
-    const el = e.target;
+    const el = e.currentTarget;
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 240) + "px";
 
@@ -140,19 +142,9 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
       setShowMentions(true);
       // Fetch users
       try {
-        const usersRef = collection(db, "users");
-        let fetchedUsers: any[] = [];
-        if (qText) {
-          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } else {
-          const q = query(usersRef, limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        }
-
-        const matches: any[] = [];
+        const fetchedUsers = (await suggestMembers(qText)).slice(0,5);
+        if (el.selectionStart !== cursor || el.value !== val) return;
+        const matches: Suggestion[] = [];
         if ("all".startsWith(qText)) {
           matches.push({
             id: "special-all",
@@ -222,8 +214,8 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
             disabled={!canPost || posting}
             className="h-8 px-4 rounded-full text-[13px] font-bold text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             style={{
-              background: canPost ? "linear-gradient(135deg, #7C3AED, #A855F7)" : "rgba(255,255,255,0.08)",
-              boxShadow: canPost ? "0 4px 14px rgba(124,58,237,0.4)" : "none",
+              background: canPost ? "linear-gradient(135deg, #5B52F2, #7168F5)" : "rgba(255,255,255,0.08)",
+              boxShadow: canPost ? "0 4px 14px rgba(91,82,242,0.4)" : "none",
             }}
           >
             {posting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Post"}
@@ -255,8 +247,8 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
                   ref={textareaRef}
                   value={content}
                   onChange={autoResize}
-                  onClick={autoResize as any}
-                  onKeyUp={autoResize as any}
+                  onClick={autoResize}
+                  onKeyUp={autoResize}
                   placeholder="What's happening on campus? Share updates, tips, or questions..."
                   className="w-full bg-transparent text-[14px] text-text-primary placeholder:text-text-disabled resize-none outline-hidden leading-[22px] min-h-[60px]"
                   maxLength={MAX_CHARS + 50}

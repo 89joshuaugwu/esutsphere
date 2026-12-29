@@ -1,28 +1,15 @@
 {
-  "name": "ESUTSphere",
-  "short_name": "ESUTSphere",
-  "description": "Connect, share notes, past questions, and academic updates. The academic hub for ESUT students.",
+  "name": "AcadeSphere",
+  "short_name": "AcadeSphere",
+  "description": "Study notes, past questions and conversations from your campus.",
   "start_url": "/feed",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#080810",
-  "theme_color": "#7C3AED",
-  "orientation": "portrait",
+  "background_color": "#FCFCFF",
+  "theme_color": "#5B52F2",
   "icons": [
-    {
-      "src": "/logo.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "/logo.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    },
-    {
-      "src": "/logo.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    {"src":"/brand/app-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/brand/app-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"/brand/app-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
   ]
 }

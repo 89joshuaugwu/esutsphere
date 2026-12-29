@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, Bell, LogOut, Settings, User, LayoutDashboard, Shield } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { ThemeButton } from "@/hooks/useTheme";
 import Logo from "@/components/ui/Logo";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
@@ -50,25 +51,25 @@ export default function TopNav() {
           const q = (e.currentTarget.elements.namedItem("q") as HTMLInputElement).value;
           if (q.trim()) router.push(`/search?q=${encodeURIComponent(q.trim())}`);
         }}
-        className="flex-1 max-w-[440px] mx-auto relative flex"
+        className="flex-1 min-w-0 max-w-[440px] mx-auto relative flex"
       >
         <Search className="w-[15px] h-[15px] text-text-disabled absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
-          name="q"
+          name="q" aria-label="Search AcadeSphere"
           placeholder="Search..."
           onFocus={() => setSearchFocused(true)}
           onBlur={() => setSearchFocused(false)}
           className={`w-full h-[38px] bg-white/[0.05] border border-white/[0.08] rounded-[10px] pl-[38px] pr-3.5 text-text-primary text-[13px] outline-hidden transition-all duration-200 placeholder:text-text-disabled ${
             searchFocused
-              ? "border-brand/50 shadow-[0_0_0_3px_rgba(124,58,237,0.12)] bg-brand/[0.04]"
+              ? "border-brand/50 shadow-[0_0_0_3px_rgba(91,82,242,0.12)] bg-brand/[0.04]"
               : ""
           }`}
         />
       </form>
 
       {/* Right Side */}
-      <div className="flex items-center gap-2.5 ml-auto">
+      <div className="flex items-center gap-1 md:gap-2.5 ml-auto"><ThemeButton />
 
         {/* Admin Link (Mobile Only) */}
         {(user?.role === 'super_admin' || user?.role === 'class_admin') && (

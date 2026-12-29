@@ -5,7 +5,7 @@ import { Document, Page, pdfjs } from "react-pdf";
 import { ZoomIn, ZoomOut, Download, ArrowLeft, RotateCcw, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db, firebaseReady } from "@/lib/firebase";
 import type { Document as LibraryDocument } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -23,11 +23,12 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
   const [numPages, setNumPages] = useState<number>();
   const [scale, setScale] = useState(1.0);
   const [document, setDocument] = useState<LibraryDocument | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(firebaseReady);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const { user } = useAuth();
 
   useEffect(() => {
+    if (!firebaseReady) return;
     async function loadDoc() {
       try {
         const { updateDoc, increment } = await import("firebase/firestore");
@@ -37,7 +38,7 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
         if (snap.exists()) {
           const docData = { id: snap.id, ...snap.data() } as LibraryDocument;
           const { isContentVisible } = await import("@/lib/privacy");
-          if (!isContentVisible(docData, user)) {
+          if (docData.isApproved === false || !isContentVisible(docData, user) || !/^https:\/\//i.test(docData.fileUrl)) {
             setPermissionDenied(true);
             setLoading(false);
             return;

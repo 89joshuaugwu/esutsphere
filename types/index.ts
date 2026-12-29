@@ -21,6 +21,7 @@ export interface User {
 
   // Academic
   matricNumber: string;
+  staffId?: string;
   department: string;
   faculty: string;
   yearOfEntry: string;
@@ -29,6 +30,11 @@ export interface User {
   // Auth
   role: UserRole;
   approvalStatus: ApprovalStatus;
+  suspendedBy?: string;
+  twoFactorEnabled?: boolean;
+  twoFactorMethods?: string[];
+  notificationPreferences?: Record<string,boolean>;
+  notificationEmails?: string[];
   rejectionReason?: string;
   admissionLetterUrl: string;
 
@@ -111,6 +117,7 @@ export type ContentType = 'notes' | 'past_questions' | 'research' | 'assignment'
 
 // ─── POST (Blog) ────────────────────────────────────────────────
 export interface Post {
+  authorDept?:string;
   id: string;
   slug: string;
   title: string;
@@ -163,6 +170,7 @@ export interface Comment {
   authorAvatar: string;
   content: string;
   parentCommentId?: string;
+  parentId?: string;
   likesCount: number;
   createdAt: Timestamp;
   isDeleted: boolean;
@@ -187,6 +195,8 @@ export interface Bookmark {
 
 // ─── NOTIFICATION ────────────────────────────────────────────────
 export interface Notification {
+  title?:string;
+  link?:string;
   id: string;
   recipientId: string;
   senderId?: string;

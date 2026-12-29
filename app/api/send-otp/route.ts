@@ -1,122 +1,26 @@
-import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
-import crypto from "crypto";
+import { randomInt } from "node:crypto";
+import { getFirestore } from "firebase-admin/firestore";
 import { otpEmailTemplate } from "@/lib/email-templates";
+import { challenge } from "@/lib/server/otp";
+import { adminApp, clientKey, failure, keyFor, limitAction } from "@/lib/server/access";
 
-// Firebase Admin SDK for server-side Firestore access
-import { initializeApp, getApps, cert } from "firebase-admin/app";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
-
-function getAdminApp() {
-  if (getApps().length > 0) return getApps()[0];
-  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY || "{}");
-  return initializeApp({ credential: cert(serviceAccount) });
-}
-
-function getAdminDb() {
-  getAdminApp();
-  return getFirestore();
-}
-
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+const mail = nodemailer.createTransport({
+  service:"gmail",auth:{user:process.env.EMAIL_USER,pass:process.env.EMAIL_PASS},
+  disableFileAccess:true,disableUrlAccess:true,
 });
 
-type OtpPurpose = "email_verification" | "password_reset" | "two_factor" | "link_password";
-
-export async function POST(req: Request) {
+export async function POST(req:Request) {
   try {
-    const body = await req.json();
-    const { email, purpose, displayName } = body as {
-      email: string;
-      purpose: OtpPurpose;
-      displayName?: string;
-    };
-
-    if (!email || !purpose) {
-      return NextResponse.json({ error: "Missing email or purpose" }, { status: 400 });
-    }
-
-    const db = getAdminDb();
-    const now = new Date();
-
-    // ── Clean up stale OTPs first ──
-    const staleSnap = await db
-      .collection("otp_codes")
-      .where("email", "==", email.toLowerCase())
-      .where("deleteAt", "<", now)
-      .get();
-
-    if (!staleSnap.empty) {
-      const batch = db.batch();
-      staleSnap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-
-    // Clean up used OTPs
-    const usedSnap = await db
-      .collection("otp_codes")
-      .where("email", "==", email.toLowerCase())
-      .where("used", "==", true)
-      .get();
-
-    if (!usedSnap.empty) {
-      const batch = db.batch();
-      usedSnap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-
-    // ── Rate limiting: max 3 active OTPs per email per purpose ──
-    const existingSnap = await db
-      .collection("otp_codes")
-      .where("email", "==", email.toLowerCase())
-      .where("purpose", "==", purpose)
-      .where("used", "==", false)
-      .where("expiresAt", ">", now)
-      .get();
-
-    if (existingSnap.size >= 3) {
-      return NextResponse.json(
-        { error: "Too many OTP requests. Please wait before trying again." },
-        { status: 429 }
-      );
-    }
-
-    // ── Generate 6-digit code ──
-    const code = crypto.randomInt(100000, 999999).toString();
-    const codeHash = crypto.createHash("sha256").update(code).digest("hex");
-
-    // ── Store hashed OTP in Firestore ──
-    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000); // 10 min
-    const deleteAt = new Date(now.getTime() + 15 * 60 * 1000);  // 15 min
-
-    await db.collection("otp_codes").add({
-      email: email.toLowerCase(),
-      codeHash,
-      purpose,
-      used: false,
-      attempts: 0,
-      maxAttempts: 5,
-      createdAt: FieldValue.serverTimestamp(),
-      expiresAt,
-      deleteAt,
-    });
-
-    // ── Send email ──
-    const { subject, html } = otpEmailTemplate({ code, purpose, displayName, expiresInMin: 10 });
-
-    await transporter.sendMail({
-      from: `"ESUTSphere" <${process.env.EMAIL_USER}>`,
-      to: email,
-      subject,
-      html,
-    });
-
-    return NextResponse.json({ success: true, expiresAt: expiresAt.toISOString() });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to send OTP";
-    console.error("OTP send error:", message);
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+    const {purpose,email,id} = await challenge(req);
+    await limitAction("otp-ip:"+clientKey(req),24,600000);
+    await limitAction("otp-email:"+email,3,600000);
+    const ref = getFirestore(adminApp()).collection("otp_codes").doc(id);
+    const code = String(randomInt(100000,1000000));
+    const expiresAt = new Date(Date.now()+600000);
+    await ref.set({codeHash:keyFor(id+code),attempts:0,expiresAt,deleteAt:expiresAt});
+    const content = otpEmailTemplate({code,purpose,expiresInMin:10});
+    await mail.sendMail({from:{name:"AcadeSphere",address:process.env.EMAIL_USER || ""},to:email,...content});
+    return Response.json({success:true,expiresAt});
+  } catch(err) { return failure(err); }
 }

@@ -1,4 +1,8 @@
 "use client";
+import { accountFetch } from "@/lib/api-client";
+
+import Logo from "@/components/ui/Logo";
+import { ThemeButton } from "@/hooks/useTheme";
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
@@ -35,9 +39,9 @@ export default function Step3Page() {
     : "Upload your staff ID card or official appointment letter.";
 
   const handleFileSelect = (selectedFile: File) => {
-    const maxSize = 10 * 1024 * 1024; // 10MB
+    const maxSize = 4 * 1024 * 1024; // 4 MB
     if (selectedFile.size > maxSize) {
-      toast.error("File must be under 10MB.");
+      toast.error("File must be under 4 MB.");
       return;
     }
     setFile(selectedFile);
@@ -71,30 +75,24 @@ export default function Step3Page() {
       let finalUrl = data.admissionLetterUrl;
 
       if (file) {
-        // Simulate progress for UX
-        const progressInterval = setInterval(() => {
-          setUploadProgress(p => Math.min(p + 15, 85));
-        }, 200);
-
+        setUploadProgress(20);
         const formData = new FormData();
         formData.append("file", file);
-        formData.append("upload_preset", "esutsphere");
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "dls1uradw";
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/upload`, {
+        const res = await accountFetch("/api/verification", {
           method: "POST",
           body: formData,
         });
         const uploadData = await res.json();
-        clearInterval(progressInterval);
 
-        if (!res.ok) throw new Error(uploadData.error?.message || "Upload failed");
-        finalUrl = uploadData.secure_url;
+
+        if (!res.ok) throw new Error(uploadData.error || "Upload failed");
+        finalUrl = uploadData.url;
         setUploadProgress(100);
         setUploadSuccess(true);
       }
 
       // Build user doc based on role
-      const baseDoc: Record<string, any> = {
+      const baseDoc: Partial<import("@/types").User> & {qualification?:string; coursesTaught?:string[]} = {
         email: user.email || "",
         displayName: data.displayName,
         username: data.username,
@@ -121,9 +119,9 @@ export default function Step3Page() {
       await createUserDoc(user.uid, baseDoc);
       toast.success("Application submitted!");
       router.push("/onboarding/pending");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error);
-      toast.error(error.message || "Something went wrong.");
+      toast.error(error instanceof Error ? error.message : "Something went wrong.");
     }
     setIsUploading(false);
   };
@@ -132,25 +130,24 @@ export default function Step3Page() {
     <div
       className="flex flex-col items-center justify-center min-h-screen relative z-10 px-4 py-10"
       style={{
-        background: "#080810",
-        backgroundImage: "radial-gradient(ellipse 70% 50% at 15% 15%, rgba(124,58,237,0.12) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 85% 85%, rgba(6,182,212,0.08) 0%, transparent 55%)",
+        background: "var(--paper)",
+        backgroundImage: "radial-gradient(ellipse 70% 50% at 15% 15%, rgba(91,82,242,0.12) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 85% 85%, rgba(15,153,150,0.08) 0%, transparent 55%)",
       }}
     >
       <div
-        className="w-full max-w-[540px] bg-[rgba(22,22,42,0.90)] border border-white/10 rounded-3xl p-8 md:p-10"
-        style={{ backdropFilter: "blur(20px)", boxShadow: "0 32px 80px rgba(0,0,0,0.5)", animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
+        className="w-full max-w-[540px] bg-[rgba(22,22,42,0.90)] border border-white/10 rounded-3xl p-5 sm:p-8 md:p-10"
+        style={{ backdropFilter: "blur(20px)", boxShadow: "0 16px 60px rgba(25,20,65,0.10)", animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
       >
         {/* Logo */}
         <div className="flex items-center gap-2.5 mb-7">
-          <img src="/logo.png" alt="ESUTSphere" className="w-8 h-8 rounded-full" />
-          <span className="text-base font-bold text-text-primary">ESUTSphere</span>
+          <Logo href="/" size="sm" /><div className="ml-auto"><ThemeButton /></div>
         </div>
 
         {/* Step progress */}
         <div className="flex items-center gap-1.5 mb-8">
           <div className="h-1 w-8 rounded-full bg-success" />
           <div className="h-1 w-8 rounded-full bg-success" />
-          <div className="h-1 w-12 rounded-full bg-[linear-gradient(90deg,#7C3AED,#A855F7)]" />
+          <div className="h-1 w-12 rounded-full bg-[linear-gradient(90deg,#5B52F2,#7168F5)]" />
           <span className="ml-auto text-xs font-medium text-text-disabled">Step <span className="text-brand-light font-semibold">3</span> of 3</span>
         </div>
 
@@ -167,7 +164,7 @@ export default function Step3Page() {
               onClick={() => fileRef.current?.click()}
               className={`rounded-2xl border-2 border-dashed p-10 text-center cursor-pointer transition-all mb-4 ${
                 isDragOver
-                  ? "bg-brand/10 border-brand shadow-[0_0_30px_rgba(124,58,237,0.15)]"
+                  ? "bg-brand/10 border-brand shadow-[0_0_30px_rgba(91,82,242,0.15)]"
                   : "bg-brand/[0.04] border-brand/30 hover:bg-brand/10 hover:border-brand/60"
               }`}
             >
@@ -183,7 +180,7 @@ export default function Step3Page() {
                 {file ? file.name : "Click to upload or drag & drop"}
               </p>
               <p className="text-[13px] text-text-muted mb-2">{hint}</p>
-              <p className="text-xs text-text-disabled">Max 10MB</p>
+              <p className="text-xs text-text-disabled">Max 4 MB</p>
               {/* Format chips */}
               <div className="flex gap-1.5 justify-center mt-3">
                 {["PDF", "PNG", "JPG"].map(f => (
@@ -204,7 +201,7 @@ export default function Step3Page() {
                 <p className="text-xs text-text-disabled">{(file.size / 1024).toFixed(0)} KB</p>
                 {isUploading && uploadProgress > 0 && (
                   <div className="h-[3px] rounded-full bg-white/[0.06] overflow-hidden mt-1.5">
-                    <div className="h-full bg-[linear-gradient(90deg,#7C3AED,#06B6D4)] rounded-full transition-[width] duration-400" style={{ width: `${uploadProgress}%` }} />
+                    <div className="h-full bg-[linear-gradient(90deg,#5B52F2,#0F9996)] rounded-full transition-[width] duration-400" style={{ width: `${uploadProgress}%` }} />
                   </div>
                 )}
               </div>
@@ -243,7 +240,7 @@ export default function Step3Page() {
             <button
               type="submit"
               disabled={isUploading || (!file && !data.admissionLetterUrl)}
-              className="flex-1 h-12 bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(124,58,237,0.5)] transition-all disabled:opacity-40 disabled:hover:translate-y-0 flex items-center justify-center"
+              className="flex-1 h-12 bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(91,82,242,0.5)] transition-all disabled:opacity-40 disabled:hover:translate-y-0 flex items-center justify-center"
             >
               {isUploading ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : "Submit Application"}
             </button>

@@ -165,7 +165,7 @@ export default function Sidebar() {
       <div className="mt-auto pt-3 border-t border-white/[0.06]">
         <Link
           href="/library"
-          className="w-full h-11 rounded-[10px] bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] hover:shadow-[0_8px_24px_rgba(124,58,237,0.5)] transition-all mb-2.5"
+          className="w-full h-11 rounded-[10px] bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_8px_24px_rgba(91,82,242,0.5)] transition-all mb-2.5"
         >
           <Upload className="w-4 h-4" />
           Upload Document

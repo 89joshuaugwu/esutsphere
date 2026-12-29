@@ -13,8 +13,10 @@ const firebaseConfig = {
   databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL,
 };
 
-// Initialize Firebase securely to prevent multiple instances during hot-reloads
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const firebaseReady = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.authDomain && firebaseConfig.appId);
+// Let static pages build independently. Without config, disable all network-backed actions.
+const config = firebaseReady ? firebaseConfig : { projectId: 'demo-acadesphere', apiKey: 'unconfigured', appId: 'offline', authDomain: 'localhost' };
+const app = getApps().length > 0 ? getApp() : initializeApp(config);
 
 const auth = getAuth(app);
 const db = getFirestore(app);

@@ -1,4 +1,6 @@
 "use client";
+import { type MemberSuggestion, suggestMembers, accountFetch } from "@/lib/api-client";
+
 import { useState, useRef, useMemo, useCallback, useEffect, Suspense } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { db } from "@/lib/firebase";
@@ -59,10 +61,10 @@ function WriteBlogPageContent() {
 
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
-  const [mentionResults, setMentionResults] = useState<any[]>([]);
+  const [mentionResults, setMentionResults] = useState<(MemberSuggestion & {isSpecial?:boolean})[]>([]);
   const [mentionPos, setMentionPos] = useState({ top: 0, left: 0 });
 
-  const checkMentions = useCallback(async (editorInstance: any) => {
+  const checkMentions = useCallback(async (editorInstance: import("@tiptap/core").Editor) => {
     if (!editorInstance) return;
     const { selection } = editorInstance.state;
     const from = selection.from;
@@ -87,21 +89,8 @@ function WriteBlogPageContent() {
 
       // Fetch users
       try {
-        const { collection, query, where, getDocs, limit } = await import("firebase/firestore");
-        const usersRef = collection(db, "users");
-        
-        let fetchedUsers: any[] = [];
-        if (qText) {
-          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } else {
-          const q = query(usersRef, limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        }
-
-        const matches: any[] = [];
+        const fetchedUsers = (await suggestMembers(qText)).slice(0,5);
+        const matches: (MemberSuggestion & {isSpecial?:boolean})[] = [];
         if ("all".startsWith(qText)) {
           matches.push({
             id: "special-all",
@@ -186,16 +175,10 @@ function WriteBlogPageContent() {
   const readingTime = Math.max(1, Math.ceil(wordCount / 200));
 
   const searchParams = useSearchParams();
-  const editId = searchParams.get("edit");
-  const [editPostId, setEditPostId] = useState<string | null>(null);
+  const editPostId = searchParams.get("edit");
   const [loadingPost, setLoadingPost] = useState(false);
   const [originalSlug, setOriginalSlug] = useState("");
 
-  useEffect(() => {
-    if (editId) {
-      setEditPostId(editId);
-    }
-  }, [editId]);
 
   useEffect(() => {
     if (!editPostId || !editor || !user) return;
@@ -220,7 +203,7 @@ function WriteBlogPageContent() {
           setCategory(data.category || "");
           setTags(data.tags || []);
           setCoverImage(data.coverImage || "");
-          setPrivacy((data.privacy as any) || "public");
+          setPrivacy((data.privacy as PrivacyType) || "public");
           setAllowedDepartments(data.allowedDepartments || []);
           setAllowedLevels(data.allowedLevels || []);
           setOriginalSlug(data.slug || "");
@@ -302,7 +285,7 @@ function WriteBlogPageContent() {
         toast.loading("Uploading cover image...", { id: "blog-publish" });
         const fd = new FormData();
         fd.append("file", coverFile);
-        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const res = await accountFetch("/api/upload", { method: "POST", body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
         uploadedCoverUrl = data.url;
@@ -316,7 +299,7 @@ function WriteBlogPageContent() {
       const slug = editPostId ? originalSlug : `${baseSlug}-${Math.random().toString(36).substring(2, 8)}`;
       const excerptText = editor.state.doc.textContent.substring(0, 160) + "...";
 
-      const payload: any = {
+      const payload = {
         title: title.trim(),
         coverImage: uploadedCoverUrl,
         excerpt: excerptText,
@@ -372,7 +355,7 @@ function WriteBlogPageContent() {
             const { resolveMentionRecipients } = await import("@/lib/firestore");
             const recipientIds = await resolveMentionRecipients(uid, specificUsernames, hasAll, hasClass);
             if (recipientIds.length > 0) {
-              fetch("/api/notifications/send", {
+              accountFetch("/api/notifications/send", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -400,8 +383,8 @@ function WriteBlogPageContent() {
       }
 
       router.push("/blog");
-    } catch (err: any) {
-      toast.error("Failed to publish: " + err.message, { id: "blog-publish" });
+    } catch (err: unknown) {
+      toast.error("Failed to publish: " + (err instanceof Error ? err.message : "Please try again."), { id: "blog-publish" });
     } finally {
       setIsPublishing(false);
     }
@@ -410,7 +393,7 @@ function WriteBlogPageContent() {
   const toolbarBtn = (active: boolean) =>
     `w-[34px] h-[34px] rounded-[7px] flex items-center justify-center text-sm transition-all ${
       active
-        ? "bg-brand/30 text-white ring-1 ring-brand/50 shadow-[0_0_8px_rgba(124,58,237,0.3)]"
+        ? "bg-brand/30 text-white ring-1 ring-brand/50 shadow-[0_0_8px_rgba(91,82,242,0.3)]"
         : "text-text-muted hover:bg-white/[0.07] hover:text-text-primary"
     }`;
 
@@ -444,7 +427,7 @@ function WriteBlogPageContent() {
           <button
             onClick={handlePublish}
             disabled={isPublishing}
-            className="h-9 px-[18px] rounded-lg bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-sm font-bold shadow-[0_4px_14px_rgba(124,58,237,0.4)] hover:-translate-y-px hover:shadow-[0_6px_20px_rgba(124,58,237,0.55)] transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center gap-[7px]"
+            className="h-9 px-[18px] rounded-lg bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-sm font-bold shadow-[0_4px_14px_rgba(91,82,242,0.4)] hover:-translate-y-px hover:shadow-[0_6px_20px_rgba(91,82,242,0.55)] transition-all disabled:opacity-50 disabled:hover:translate-y-0 flex items-center gap-[7px]"
           >
             {isPublishing ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Send className="w-4 h-4" />}
             {editPostId ? "Update" : "Publish"}
@@ -514,7 +497,7 @@ function WriteBlogPageContent() {
         </div>
 
         {/* Tags */}
-        <div className="flex-1 min-w-[200px] flex items-center gap-1.5 flex-wrap bg-white/[0.04] border border-white/10 rounded-lg px-3 min-h-[36px] focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(124,58,237,0.12)]">
+        <div className="flex-1 min-w-[200px] flex items-center gap-1.5 flex-wrap bg-white/[0.04] border border-white/10 rounded-lg px-3 min-h-[36px] focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(91,82,242,0.12)]">
           {tags.map(tag => (
             <span key={tag} className="inline-flex items-center gap-1 bg-brand/[0.12] border border-brand/25 rounded-full px-2 py-0.5 text-xs font-semibold text-brand-light">
               #{tag}

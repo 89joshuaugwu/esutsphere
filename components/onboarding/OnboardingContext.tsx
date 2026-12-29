@@ -38,8 +38,8 @@ export const useOnboarding = () => {
 };
 
 export function OnboardingProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<OnboardingData>({
-    role: "student",
+  const [data, setData] = useState<OnboardingData>(() => ({
+    role: typeof window !== "undefined" && sessionStorage.getItem("esutsphere_signup_role")==="lecturer" ? "lecturer" : "student",
     matricNumber: "",
     department: "",
     faculty: "",
@@ -48,24 +48,15 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     coursesTaught: [],
     qualification: "",
     username: "",
-    displayName: "",
+    displayName: typeof window === "undefined" ? "" : sessionStorage.getItem("esutsphere_signup_name") || "",
     bio: "",
     profilePicture: "",
     admissionLetterUrl: "",
-  });
+  }));
 
-  // Hydrate role from signup page sessionStorage
   useEffect(() => {
-    const savedRole = sessionStorage.getItem("esutsphere_signup_role") as OnboardingRole | null;
-    const savedName = sessionStorage.getItem("esutsphere_signup_name");
-    if (savedRole) {
-      setData(prev => ({ ...prev, role: savedRole }));
-      sessionStorage.removeItem("esutsphere_signup_role");
-    }
-    if (savedName) {
-      setData(prev => ({ ...prev, displayName: savedName }));
-      sessionStorage.removeItem("esutsphere_signup_name");
-    }
+    sessionStorage.removeItem("esutsphere_signup_role");
+    sessionStorage.removeItem("esutsphere_signup_name");
   }, []);
 
   const updateData = (updates: Partial<OnboardingData>) => {

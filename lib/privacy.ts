@@ -6,7 +6,7 @@ export interface PrivacyContent {
   uploaderId?: string;
 }
 
-export function isContentVisible(content: PrivacyContent, currentUser: any): boolean {
+export function isContentVisible(content: PrivacyContent, currentUser: { uid: string; role?: string; department?: string; currentLevel?: string } | null | undefined): boolean {
   // If content has no privacy settings or is public, anyone can see it
   if (!content.privacy || content.privacy === "public") {
     return true;
@@ -32,7 +32,7 @@ export function isContentVisible(content: PrivacyContent, currentUser: any): boo
 
   if (content.privacy === "department") {
     const allowedDepts = content.allowedDepartments || [];
-    return allowedDepts.includes(currentUser.department);
+    return allowedDepts.includes(currentUser.department || "");
   }
 
   if (content.privacy === "level") {
@@ -46,7 +46,7 @@ export function isContentVisible(content: PrivacyContent, currentUser: any): boo
     const allowedDepts = content.allowedDepartments || [];
     const allowedLvls = content.allowedLevels || [];
 
-    const matchesDept = allowedDepts.length === 0 || allowedDepts.includes(currentUser.department);
+    const matchesDept = allowedDepts.length === 0 || allowedDepts.includes(currentUser.department || "");
     const userLvl = currentUser.currentLevel ? currentUser.currentLevel.replace("L", "") : "";
     const cleanAllowed = allowedLvls.map((l: string) => l.replace("L", ""));
     const matchesLvl = allowedLvls.length === 0 || cleanAllowed.includes(userLvl);
@@ -54,5 +54,5 @@ export function isContentVisible(content: PrivacyContent, currentUser: any): boo
     return matchesDept && matchesLvl;
   }
 
-  return true;
+  return false;
 }

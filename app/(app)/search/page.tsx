@@ -3,45 +3,43 @@ import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Search, FileText, Users, PenLine } from "lucide-react";
-import { collection, query, where, getDocs, limit, orderBy } from "firebase/firestore";
+import { collection, query, getDocs, limit, orderBy } from "firebase/firestore";
+import { suggestMembers, type MemberSuggestion } from "@/lib/api-client";
+import type { Post, Document } from "@/types";
+import { useAuth } from "@/hooks/useAuth";
+import { isContentVisible } from "@/lib/privacy";
 import { db } from "@/lib/firebase";
 
 export default function SearchPage() {
+  const {user} = useAuth();
   const searchParams = useSearchParams();
   const q = searchParams.get("q") || "";
   
   const [activeTab, setActiveTab] = useState<"all" | "posts" | "users" | "documents">("all");
   const [isLoading, setIsLoading] = useState(false);
   const [results, setResults] = useState<{
-    users: any[];
-    posts: any[];
-    documents: any[];
+    users: MemberSuggestion[];
+    posts: Post[];
+    documents: Document[];
   }>({ users: [], posts: [], documents: [] });
 
   useEffect(() => {
     if (!q) return;
     
+    let current = true;
     const fetchResults = async () => {
       setIsLoading(true);
       try {
         const queryText = q.toLowerCase();
         
-        // Basic naive search using ">= query" and "<= query + '\uf8ff'" for string matching
-        // In a real production app, you'd use Algolia or Typesense
-        
-        // 1. Fetch Users
-        const usersRef = collection(db, "users");
-        const qUsers = query(usersRef, where("username", ">=", queryText), where("username", "<=", queryText + "\uf8ff"), limit(10));
-        const usersSnap = await getDocs(qUsers);
-        const usersData = usersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
+        const usersData = await suggestMembers(queryText.replace(/^@/,""));
         // 2. Fetch Posts
         const postsRef = collection(db, "posts");
         const qPosts = query(postsRef, orderBy("createdAt", "desc"), limit(20));
         const postsSnap = await getDocs(qPosts);
         // Client side filter since Firestore lacks full text search
         const postsData = postsSnap.docs
-          .map(doc => ({ id: doc.id, ...doc.data() } as any))
+          .map(doc => ({ id: doc.id, ...doc.data() } as Post))
           .filter(p => p.title?.toLowerCase().includes(queryText) || p.content?.toLowerCase().includes(queryText));
 
         // 3. Fetch Documents
@@ -49,23 +47,25 @@ export default function SearchPage() {
         const qDocs = query(docsRef, orderBy("createdAt", "desc"), limit(20));
         const docsSnap = await getDocs(qDocs);
         const docsData = docsSnap.docs
-          .map(doc => ({ id: doc.id, ...doc.data() } as any))
+          .map(doc => ({ id: doc.id, ...doc.data() } as Document))
           .filter(d => d.title?.toLowerCase().includes(queryText) || d.courseCode?.toLowerCase().includes(queryText));
 
+        if (!current) return;
         setResults({
           users: usersData,
-          posts: postsData,
-          documents: docsData
+          posts: postsData.filter(d=>d.isPublished!==false && isContentVisible(d,user)),
+          documents: docsData.filter(d=>d.isApproved!==false && isContentVisible(d,user))
         });
       } catch (error) {
         console.error("Search error:", error);
       } finally {
-        setIsLoading(false);
+        if (current) setIsLoading(false);
       }
     };
 
-    fetchResults();
-  }, [q]);
+    const timer = setTimeout(fetchResults, 150);
+    return () => { current = false; clearTimeout(timer); };
+  }, [q,user]);
 
   const tabs = [
     { id: "all", label: "All Results", icon: Search },
@@ -77,7 +77,7 @@ export default function SearchPage() {
   return (
     <div className="max-w-[800px] mx-auto py-8">
       <h1 className="text-2xl font-bold text-text-primary mb-6">
-        Search results for "{q}"
+        Search results for “{q}”
       </h1>
 
       {/* Tabs */}
@@ -88,7 +88,7 @@ export default function SearchPage() {
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 -mb-px transition-all whitespace-nowrap ${
                 isActive
                   ? "text-brand-light border-brand"

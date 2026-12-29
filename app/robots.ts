@@ -1,32 +1,5 @@
-import { MetadataRoute } from "next";
-
+import type { MetadataRoute } from "next";
+import { baseUrl } from "@/lib/site";
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = "https://esutsphere.vercel.app";
-  return {
-    rules: {
-      userAgent: "*",
-      allow: [
-        "/",
-        "/feed",
-        "/blog",
-        "/blog/",
-        "/library",
-        "/library/",
-        "/search",
-        "/explore",
-        "/profile/",
-      ],
-      disallow: [
-        "/admin",
-        "/admin/",
-        "/class-admin",
-        "/class-admin/",
-        "/api",
-        "/api/",
-        "/onboarding",
-        "/onboarding/",
-      ],
-    },
-    sitemap: `${baseUrl}/sitemap.xml`,
-  };
+  return { rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/class-admin", "/api/", "/onboarding", "/feed", "/dashboard", "/notifications", "/profile/", "/search", "/blog/write"] }, sitemap: baseUrl + "/sitemap.xml" };
 }

@@ -1,42 +1,33 @@
 import { useState, useEffect } from "react";
 
+interface InstallEvent extends Event {
+  prompt():Promise<void>;
+  userChoice:Promise<{outcome:"accepted"|"dismissed"}>;
+}
+
 export function usePWAInstall() {
-  const [installPrompt, setInstallPrompt] = useState<any>(null);
-  const [isInstallable, setIsInstallable] = useState(false);
-
+  const [prompt, setPrompt] = useState<InstallEvent | null>(null);
   useEffect(() => {
-    const handler = (e: any) => {
-      // Prevent default mini-infobar
-      e.preventDefault();
-      setInstallPrompt(e);
-      setIsInstallable(true);
-    };
-
-    window.addEventListener("beforeinstallprompt", handler);
-
-    // Hide if already standalone (app mode)
-    if (window.matchMedia("(display-mode: standalone)").matches) {
-      setIsInstallable(false);
+    if (window.matchMedia("(display-mode: standalone)").matches) return;
+    function offer(event:Event) {
+      event.preventDefault();
+      setPrompt(event as InstallEvent);
     }
-
+    const installed = () => setPrompt(null);
+    window.addEventListener("beforeinstallprompt", offer);
+    window.addEventListener("appinstalled", installed);
     return () => {
-      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("beforeinstallprompt", offer);
+      window.removeEventListener("appinstalled", installed);
     };
   }, []);
 
-  const installApp = async () => {
-    if (!installPrompt) return false;
-    
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    
-    if (outcome === "accepted") {
-      setIsInstallable(false);
-      setInstallPrompt(null);
-      return true;
-    }
-    return false;
-  };
-
-  return { isInstallable, installApp };
+  async function installApp() {
+    if (!prompt) return false;
+    try {
+      await prompt.prompt();
+      return (await prompt.userChoice).outcome === "accepted";
+    } finally {setPrompt(null);}
+  }
+  return {isInstallable:!!prompt, installApp};
 }

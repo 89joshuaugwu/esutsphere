@@ -1,3 +1,4 @@
+import { accountFetch } from "@/lib/api-client";
 import { db } from '@/lib/firebase';
 import {
   collection, doc, getDoc, getDocs, updateDoc, addDoc, deleteDoc,
@@ -120,9 +121,12 @@ export async function getClassMembers(dept: string, level: string) {
 // ─── APPROVE USER ───────────────────────────────────────────────
 
 export async function approveUser(studentId: string, adminId: string, adminName: string, adminRole: 'super_admin' | 'class_admin') {
+  const application = (await getDoc(doc(db,'users',studentId))).data();
+  if (!application || application.approvalStatus !== 'pending' || application.suspendedBy) throw new Error('Application unavailable');
+  if (application.staffId && adminRole !== 'super_admin') throw new Error('Staff review requires a super administrator');
   const batch = writeBatch(db);
   batch.update(doc(db, 'users', studentId), {
-    role: 'student',
+    role: application.staffId ? 'lecturer' : 'student',
     approvalStatus: 'approved',
     approvedBy: adminId,
     approvedAt: serverTimestamp(),
@@ -132,7 +136,7 @@ export async function approveUser(studentId: string, adminId: string, adminName:
   batch.set(doc(collection(db, 'notifications')), {
     recipientId: studentId,
     type: 'account_approved',
-    message: 'Your ESUTSphere account has been approved! Welcome 🎉',
+    message: 'Your AcadeSphere account has been approved! Welcome 🎉',
     isRead: false,
     createdAt: serverTimestamp(),
   });
@@ -140,7 +144,7 @@ export async function approveUser(studentId: string, adminId: string, adminName:
   await logAdminAction({ adminId, adminName, adminRole, action: 'approve_user', targetId: studentId, targetType: 'user', details: {} });
   // Send email
   try {
-    await fetch('/api/send-email', {
+    await accountFetch('/api/send-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ template: 'account_approved', recipientId: studentId }),
@@ -169,7 +173,7 @@ export async function rejectUser(studentId: string, reason: string, adminId: str
   await batch.commit();
   await logAdminAction({ adminId, adminName, adminRole, action: 'reject_user', targetId: studentId, targetType: 'user', details: { reason } });
   try {
-    await fetch('/api/send-email', {
+    await accountFetch('/api/send-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ template: 'account_rejected', recipientId: studentId, reason }),

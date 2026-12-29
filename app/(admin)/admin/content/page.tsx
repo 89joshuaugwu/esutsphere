@@ -11,7 +11,7 @@ import toast from "react-hot-toast";
 type Tab = "documents" | "posts" | "feed";
 
 const CONTENT_TYPE_COLORS: Record<string, string> = {
-  notes: "#7C3AED", past_questions: "#F59E0B", research: "#06B6D4",
+  notes: "#5B52F2", past_questions: "#F59E0B", research: "#0F9996",
   assignment: "#10B981", seminar: "#EC4899", textbook: "#F97316",
   project: "#8B5CF6", handout: "#94A3B8",
 };

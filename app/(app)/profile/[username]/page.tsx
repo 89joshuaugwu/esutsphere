@@ -1,11 +1,12 @@
 "use client";
+import { firebaseReady } from "@/lib/firebase";
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { MapPin, Calendar, MessageCircle, Camera, Upload, PenLine, Heart, Download, Eye, FileText, LogIn, UserPlus, Loader2, UserX, Hash, X, Bell, BellOff, ChevronDown, Mail, Share2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { getUserByUsername, toggleFollow, isFollowing } from "@/lib/firestore";
-import type { User, FeedPostData, Document as LibraryDocument, Post } from "@/types";
+import { type MemberProfile, getUserByUsername, toggleFollow, isFollowing } from "@/lib/firestore";
+import type { FeedPostData, Document as LibraryDocument, Post } from "@/types";
 import { db } from "@/lib/firebase";
 import { collection, query, where, getDocs, orderBy, limit } from "firebase/firestore";
 import FeedPost from "@/components/feed/FeedPost";
@@ -14,8 +15,8 @@ import toast from "react-hot-toast";
 
 const BADGE_DATA: Record<string, { emoji: string; name: string; desc: string; color: string; rgb: string }> = {
   top_contributor: { emoji: "🏆", name: "Top Contributor", desc: "Uploaded 50+ documents", color: "#F59E0B", rgb: "245,158,11" },
-  note_legend:     { emoji: "📝", name: "Note Legend", desc: "500+ downloads on notes", color: "#A855F7", rgb: "168,85,247" },
-  research_king:   { emoji: "🔬", name: "Research King", desc: "10+ research papers", color: "#06B6D4", rgb: "6,182,212" },
+  note_legend:     { emoji: "📝", name: "Note Legend", desc: "500+ downloads on notes", color: "#7168F5", rgb: "113,104,245" },
+  research_king:   { emoji: "🔬", name: "Research King", desc: "10+ research papers", color: "#0F9996", rgb: "15,153,150" },
   popular:         { emoji: "⭐", name: "Popular", desc: "1000+ followers", color: "#EC4899", rgb: "236,72,153" },
   viral_content:   { emoji: "🔥", name: "Viral Content", desc: "Post reached 5000+ views", color: "#F97316", rgb: "249,115,22" },
   consistent:      { emoji: "📅", name: "Consistent", desc: "Active 30 days straight", color: "#10B981", rgb: "16,185,129" },
@@ -26,7 +27,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const [activeTab, setActiveTab] = useState<"feeds" | "uploads" | "posts" | "badges">("feeds");
   const { user } = useAuth();
   const isLoggedIn = !!user;
-  const [profile, setProfile] = useState<User | null>(null);
+  const [profile, setProfile] = useState<MemberProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [viewerImage, setViewerImage] = useState<string | null>(null);
@@ -39,10 +40,11 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const [subLoading, setSubLoading] = useState(false);
   const [feeds, setFeeds] = useState<FeedPostData[]>([]);
   const [uploads, setUploads] = useState<LibraryDocument[]>([]);
-  const [posts, setPosts] = useState<any[]>([]);
+  const [posts, setPosts] = useState<Post[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
   useEffect(() => {
+    if (!firebaseReady || !user) return;
     async function fetchProfile() {
       setLoading(true);
       setNotFound(false);
@@ -74,14 +76,14 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
               uploadsCount,
             } : prev);
 
-            // Dynamically recalculate and sync points & badges in database
+            if (user?.uid !== fetched.uid) return;
             import("@/lib/gamification").then(async ({ recalculateUserPointsAndBadges }) => {
               const updated = await recalculateUserPointsAndBadges(fetched.uid);
               if (updated) {
                 setProfile(prev => prev ? {
                   ...prev,
                   points: updated.points,
-                  badges: updated.badges as any
+                  badges: updated.badges as MemberProfile["badges"]
                 } : prev);
               }
             });
@@ -96,7 +98,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       }
     }
     if (username) fetchProfile();
-  }, [username]);
+  }, [username,user?.uid]);
 
   // Check follow and subscription status when profile loads
   useEffect(() => {
@@ -117,7 +119,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
   // Fetch tab data
   useEffect(() => {
-    if (!profile) return;
+    if (!user || !profile) return;
     
     async function fetchData() {
       setDataLoading(true);
@@ -132,12 +134,12 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           const q = query(collection(db, "documents"), where("uploaderId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
           const snap = await getDocs(q);
           const raw = snap.docs.map(d => ({ id: d.id, ...d.data() } as LibraryDocument));
-          setUploads(raw.filter(item => isContentVisible(item, user)));
+          setUploads(raw.filter(item => item.isApproved !== false && isContentVisible(item, user)));
         } else if (activeTab === "posts" && posts.length === 0) {
           const q = query(collection(db, "posts"), where("authorId", "==", profile!.uid), orderBy("createdAt", "desc"), limit(20));
           const snap = await getDocs(q);
           const raw = snap.docs.map(d => ({ id: d.id, ...d.data() } as Post));
-          setPosts(raw.filter(item => isContentVisible(item, user)));
+          setPosts(raw.filter(item => item.isPublished !== false && isContentVisible(item, user)));
         }
       } catch (err) {
         console.error("Failed to load tab data:", err);
@@ -222,7 +224,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
   const handleShareProfile = async () => {
     const url = window.location.href;
-    const title = `${profile?.displayName || username}'s Profile on ESUTSphere`;
+    const title = `${profile?.displayName || username}'s Profile on AcadeSphere`;
     
     try {
       if (navigator.share) {
@@ -240,18 +242,18 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   if (!isLoggedIn) {
     return (
       <div className="-mx-4 md:-mx-6 lg:-mx-8 -mt-4 md:-mt-6 lg:-mt-8 min-h-[80vh] flex items-center justify-center relative overflow-hidden">
-        <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(124,58,237,0.15)_0%,rgba(6,182,212,0.08)_100%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(91,82,242,0.15)_0%,rgba(15,153,150,0.08)_100%)]" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[500px] h-[500px] rounded-full bg-brand/[0.06] blur-[100px]" />
         <div className="relative z-10 text-center px-6 max-w-md mx-auto" style={{ animation: "card-enter 0.5s both" }}>
           <div className="w-20 h-20 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center mx-auto mb-6">
             <UserPlus className="w-9 h-9 text-brand-light" />
           </div>
-          <h2 className="font-display text-[26px] md:text-[32px] text-text-primary mb-3">Join ESUTSphere</h2>
+          <h2 className="font-display text-[26px] md:text-[32px] text-text-primary mb-3">Join AcadeSphere</h2>
           <p className="text-sm md:text-[15px] text-text-muted leading-relaxed mb-8">
             Sign in or create an account to view <strong className="text-text-secondary">@{username}</strong>&apos;s profile.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <Link href="/login" className="h-11 px-6 rounded-[10px] bg-brand text-white text-sm font-bold flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] transition-all">
+            <Link href="/login" className="h-11 px-6 rounded-[10px] bg-brand text-white text-sm font-bold flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] transition-all">
               <LogIn className="w-4 h-4" /> Sign In
             </Link>
             <Link href="/signup" className="h-11 px-6 rounded-[10px] bg-white/[0.06] border border-white/[0.1] text-text-primary text-sm font-bold flex items-center justify-center gap-2 hover:bg-white/[0.1] transition-all">
@@ -295,7 +297,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const isOwner = user?.username === username;
   const avatarUrl = profile.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${username}`;
   const joinDate = profile.createdAt
-    ? new Date((profile.createdAt as any)?.seconds ? (profile.createdAt as any).seconds * 1000 : (profile.createdAt as any)).toLocaleDateString("en-NG", { month: "short", year: "numeric" })
+    ? new Date(profile.createdAt.seconds * 1000).toLocaleDateString("en-NG", { month: "short", year: "numeric" })
     : "Unknown";
 
   const tabs = [
@@ -315,7 +317,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         {profile.coverPhoto ? (
           <img src={profile.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
         ) : (
-          <div className="w-full h-full bg-[linear-gradient(135deg,rgba(124,58,237,0.6)_0%,rgba(91,33,182,0.4)_40%,rgba(6,182,212,0.3)_100%)]" />
+          <div className="w-full h-full bg-[linear-gradient(135deg,rgba(91,82,242,0.6)_0%,rgba(91,33,182,0.4)_40%,rgba(15,153,150,0.3)_100%)]" />
         )}
       </div>
 
@@ -356,7 +358,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                 className={`h-[38px] px-5 rounded-full text-sm font-bold border-none transition-all disabled:opacity-50 ${
                   isFollowingUser 
                     ? "bg-white/[0.08] text-text-primary hover:bg-white/[0.12]" 
-                    : "bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:scale-[1.04] hover:shadow-[0_8px_24px_rgba(124,58,237,0.55)]"
+                    : "bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white shadow-[0_4px_16px_rgba(91,82,242,0.4)] hover:scale-[1.04] hover:shadow-[0_8px_24px_rgba(91,82,242,0.55)]"
                 }`}
               >
                 {followLoading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : (isFollowingUser ? "Following" : "Follow")}
@@ -515,7 +517,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             key={s.label}
             className={`flex-1 text-center py-5 px-4 cursor-pointer hover:bg-white/[0.03] transition-colors ${i % 2 === 0 ? "border-r border-white/[0.06]" : ""} sm:border-r ${i < arr.length - 1 ? "sm:border-white/[0.06]" : "sm:border-transparent"} ${i < 2 ? "border-b border-white/[0.06] sm:border-b-0" : ""}`}
           >
-            <span className={`font-display text-[22px] md:text-[26px] block mb-1 ${s.isPoints ? "bg-[linear-gradient(135deg,#A855F7,#06B6D4)] bg-clip-text text-transparent" : "text-text-primary"}`}>
+            <span className={`font-display text-[22px] md:text-[26px] block mb-1 ${s.isPoints ? "bg-[linear-gradient(135deg,#7168F5,#0F9996)] bg-clip-text text-transparent" : "text-text-primary"}`}>
               {s.value}
             </span>
             <span className="text-[11px] font-semibold text-text-disabled uppercase tracking-[0.5px]">{s.label}</span>

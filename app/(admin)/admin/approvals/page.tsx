@@ -1,4 +1,5 @@
 "use client";
+import { useReviewFile } from "@/hooks/useReviewFile";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getAllPendingUsers, approveUser, rejectUser } from "@/lib/admin";
@@ -18,6 +19,7 @@ const REJECTION_REASONS = [
 
 export default function ApprovalsPage() {
   const { user: admin } = useAuth();
+  const [now] = useState(() => Date.now());
   const [pending, setPending] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -26,18 +28,12 @@ export default function ApprovalsPage() {
   const [customReason, setCustomReason] = useState("");
   const [processing, setProcessing] = useState<string | null>(null);
   const [documentModal, setDocumentModal] = useState<User | null>(null);
+  const reviewUrl = useReviewFile(documentModal);
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
-    loadPending();
+    void getAllPendingUsers().then(res=>{setPending(res.users);setLoading(false);});
   }, []);
-
-  async function loadPending() {
-    setLoading(true);
-    const res = await getAllPendingUsers();
-    setPending(res.users);
-    setLoading(false);
-  }
 
   const filtered = searchQuery
     ? pending.filter(u =>
@@ -83,13 +79,16 @@ export default function ApprovalsPage() {
   const handleBulkApprove = async () => {
     if (!admin || selected.size === 0) return;
     const toApprove = pending.filter(u => selected.has(u.uid));
+    const approved = new Set<string>();
     for (const u of toApprove) {
       try {
         await approveUser(u.uid, admin.uid, admin.displayName, admin.role as 'super_admin');
-      } catch { /* continue */ }
+        approved.add(u.uid);
+      } catch { /* Retain failed applications for retry. */ }
     }
-    toast.success(`${toApprove.length} users approved`);
-    setPending(prev => prev.filter(p => !selected.has(p.uid)));
+    if (approved.size) toast.success(`${approved.size} users approved`);
+    if (approved.size !== toApprove.length) toast.error("Some applications could not be approved.");
+    setPending(prev => prev.filter(p => !approved.has(p.uid)));
     setSelected(new Set());
   };
 
@@ -102,7 +101,7 @@ export default function ApprovalsPage() {
   const formatDate = (ts: { seconds?: number }) => {
     if (!ts?.seconds) return "—";
     const d = new Date(ts.seconds * 1000);
-    const diff = Date.now() - d.getTime();
+    const diff = now - d.getTime();
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     if (days === 0) return "Today";
     if (days === 1) return "Yesterday";
@@ -179,7 +178,7 @@ export default function ApprovalsPage() {
               className={`rounded-2xl p-5 transition-all ${selected.has(u.uid) ? "border-brand/[0.35] bg-brand/[0.04]" : "hover:border-white/[0.12]"}`}
               style={{
                 background: "rgba(15,15,26,0.8)",
-                border: `1px solid ${selected.has(u.uid) ? "rgba(124,58,237,0.35)" : "rgba(255,255,255,0.08)"}`,
+                border: `1px solid ${selected.has(u.uid) ? "rgba(91,82,242,0.35)" : "rgba(255,255,255,0.08)"}`,
                 animation: `card-enter 0.35s ${i * 40}ms both`,
               }}
             >
@@ -220,7 +219,7 @@ export default function ApprovalsPage() {
               >
                 <div>
                   <p className="text-[10px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">Matric No.</p>
-                  <p className="text-[13px] font-semibold text-text-primary font-mono">{u.matricNumber}</p>
+                  <p className="text-[13px] font-semibold text-text-primary font-mono">{u.staffId ? 'Lecturer · '+u.staffId : u.matricNumber}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">Faculty</p>
@@ -294,7 +293,7 @@ export default function ApprovalsPage() {
               />
               <div>
                 <p className="text-[14px] font-semibold text-text-primary">{rejectModal.displayName}</p>
-                <p className="text-[12px] text-text-muted">{rejectModal.matricNumber} · {rejectModal.department}</p>
+                <p className="text-[12px] text-text-muted">{rejectModal.staffId || rejectModal.matricNumber} · {rejectModal.department}</p>
               </div>
             </div>
 
@@ -357,8 +356,8 @@ export default function ApprovalsPage() {
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
               <div>
-                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}'s Admission Letter</h3>
-                <p className="text-[12px] text-text-muted">{documentModal.matricNumber} · {documentModal.department}</p>
+                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}’s verification document</h3>
+                <p className="text-[12px] text-text-muted">{documentModal.staffId || documentModal.matricNumber} · {documentModal.department}</p>
               </div>
               <button
                 onClick={() => setDocumentModal(null)}
@@ -369,15 +368,15 @@ export default function ApprovalsPage() {
             </div>
             
             <div className="flex-1 bg-black/40 overflow-hidden relative flex items-center justify-center p-4">
-              {documentModal.admissionLetterUrl.includes('.pdf') ? (
+              {!reviewUrl ? <p role="status">{reviewUrl === "" ? "This document is unavailable." : "Loading document…"}</p> : documentModal.admissionLetterUrl.includes('.pdf') ? (
                 <iframe
-                  src={documentModal.admissionLetterUrl}
+                  src={reviewUrl}
                   className="w-full h-full rounded-xl bg-white"
                   title="Admission Letter PDF Viewer"
                 />
               ) : (
                 <img
-                  src={documentModal.admissionLetterUrl}
+                  src={reviewUrl}
                   alt="Admission Letter"
                   className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
                 />
@@ -386,7 +385,7 @@ export default function ApprovalsPage() {
 
             <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex justify-end gap-3">
                <a
-                  href={documentModal.admissionLetterUrl}
+                  href={reviewUrl || undefined} aria-disabled={!reviewUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="h-10 px-4 rounded-[10px] text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-primary hover:bg-white/[0.09]"

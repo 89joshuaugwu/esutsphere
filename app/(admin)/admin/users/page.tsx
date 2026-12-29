@@ -1,4 +1,5 @@
 "use client";
+import { useReviewFile } from "@/hooks/useReviewFile";
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getAdminUsers, assignClassAdmin, suspendUser } from "@/lib/admin";
@@ -54,6 +55,7 @@ export default function UsersPage() {
   const [assignLevel, setAssignLevel] = useState("");
   const [assigning, setAssigning] = useState(false);
   const [documentModal, setDocumentModal] = useState<User | null>(null);
+  const reviewUrl = useReviewFile(documentModal);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -66,7 +68,10 @@ export default function UsersPage() {
     setLoading(false);
   }, [roleFilter, statusFilter, deptFilter]);
 
-  useEffect(() => { loadUsers(); }, [loadUsers]);
+  useEffect(() => {
+    const timer = setTimeout(loadUsers, 180);
+    return () => clearTimeout(timer);
+  }, [loadUsers]);
 
   const filtered = search
     ? users.filter(u =>
@@ -314,7 +319,7 @@ export default function UsersPage() {
           className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-3 rounded-[14px]"
           style={{
             background: "rgba(22,22,42,0.97)",
-            border: "1px solid rgba(124,58,237,0.3)",
+            border: "1px solid rgba(91,82,242,0.3)",
             boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
             backdropFilter: "blur(12px)",
             animation: "card-enter 0.25s cubic-bezier(0.34,1.56,0.64,1) both",
@@ -429,7 +434,7 @@ export default function UsersPage() {
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
               <div>
-                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}'s Admission Letter</h3>
+                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}’s verification document</h3>
                 <p className="text-[12px] text-text-muted">{documentModal.matricNumber} · {documentModal.department}</p>
               </div>
               <button
@@ -441,15 +446,15 @@ export default function UsersPage() {
             </div>
             
             <div className="flex-1 bg-black/40 overflow-hidden relative flex items-center justify-center p-4">
-              {documentModal.admissionLetterUrl.includes('.pdf') ? (
+              {!reviewUrl ? <p role="status">{reviewUrl === "" ? "This document is unavailable." : "Loading document…"}</p> : documentModal.admissionLetterUrl.includes('.pdf') ? (
                 <iframe
-                  src={documentModal.admissionLetterUrl}
+                  src={reviewUrl}
                   className="w-full h-full rounded-xl bg-white"
                   title="Admission Letter PDF Viewer"
                 />
               ) : (
                 <img
-                  src={documentModal.admissionLetterUrl}
+                  src={reviewUrl}
                   alt="Admission Letter"
                   className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
                 />
@@ -458,7 +463,7 @@ export default function UsersPage() {
 
             <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex justify-end gap-3">
                <a
-                  href={documentModal.admissionLetterUrl}
+                  href={reviewUrl || undefined} aria-disabled={!reviewUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="h-10 px-4 rounded-[10px] text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-primary hover:bg-white/[0.09]"

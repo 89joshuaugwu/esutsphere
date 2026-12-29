@@ -1,4 +1,8 @@
 "use client";
+import { accountFetch } from "@/lib/api-client";
+
+import Logo from "@/components/ui/Logo";
+import { ThemeButton } from "@/hooks/useTheme";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
@@ -11,24 +15,14 @@ export default function Step2Page() {
   const router = useRouter();
   const { data, updateData } = useOnboarding();
   const [username, setUsername] = useState(data.username);
-  const [displayName, setDisplayName] = useState(data.displayName);
+  const [displayName, setDisplayName] = useState(data.displayName || auth.currentUser?.displayName || "");
   const [bio, setBio] = useState(data.bio);
-  const [profilePreview, setProfilePreview] = useState<string>("");
+  const [profilePreview, setProfilePreview] = useState<string>(data.profilePicture || auth.currentUser?.photoURL || "");
   const [profileFile, setProfileFile] = useState<File | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "available" | "taken">("idle");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Pre-fill display name from Google auth
-  useEffect(() => {
-    if (auth.currentUser && !displayName) {
-      setDisplayName(auth.currentUser.displayName || "");
-    }
-    if (auth.currentUser?.photoURL && !profilePreview) {
-      setProfilePreview(auth.currentUser.photoURL);
-    }
-  }, [displayName, profilePreview]);
 
   // Username availability check (debounced)
   const checkUsername = useCallback((uname: string) => {
@@ -58,8 +52,8 @@ export default function Step2Page() {
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image must be under 5MB.");
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error("Image must be under 4 MB.");
       return;
     }
     setProfileFile(file);
@@ -94,15 +88,13 @@ export default function Step2Page() {
       if (profileFile) {
         const formData = new FormData();
         formData.append("file", profileFile);
-        formData.append("upload_preset", "esutsphere");
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "dls1uradw";
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/upload`, {
+        const res = await accountFetch("/api/upload", {
           method: "POST",
           body: formData,
         });
         const uploadData = await res.json();
-        if (!res.ok) throw new Error(uploadData.error?.message || "Photo upload failed");
-        profileUrl = uploadData.secure_url;
+        if (!res.ok) throw new Error(uploadData.error || "Photo upload failed");
+        profileUrl = uploadData.url;
       }
 
       updateData({
@@ -112,8 +104,8 @@ export default function Step2Page() {
         profilePicture: profileUrl,
       });
       router.push("/onboarding/step-3");
-    } catch (error: any) {
-      toast.error(error.message || "Something went wrong.");
+    } catch (error: unknown) {
+      toast.error((error instanceof Error ? error.message : "Please try again.") || "Something went wrong.");
     }
     setIsSubmitting(false);
   };
@@ -122,30 +114,29 @@ export default function Step2Page() {
     <div
       className="flex flex-col items-center justify-center min-h-screen relative z-10 px-4 py-10"
       style={{
-        background: "#080810",
-        backgroundImage: "radial-gradient(ellipse 70% 50% at 15% 15%, rgba(124,58,237,0.12) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 85% 85%, rgba(6,182,212,0.08) 0%, transparent 55%)",
+        background: "var(--paper)",
+        backgroundImage: "radial-gradient(ellipse 70% 50% at 15% 15%, rgba(91,82,242,0.12) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 85% 85%, rgba(15,153,150,0.08) 0%, transparent 55%)",
       }}
     >
       <div
-        className="w-full max-w-[540px] bg-[rgba(22,22,42,0.90)] border border-white/10 rounded-3xl p-8 md:p-10"
-        style={{ backdropFilter: "blur(20px)", boxShadow: "0 32px 80px rgba(0,0,0,0.5)", animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
+        className="w-full max-w-[540px] bg-[rgba(22,22,42,0.90)] border border-white/10 rounded-3xl p-5 sm:p-8 md:p-10"
+        style={{ backdropFilter: "blur(20px)", boxShadow: "0 16px 60px rgba(25,20,65,0.10)", animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
       >
         {/* Logo */}
         <div className="flex items-center gap-2.5 mb-7">
-          <img src="/logo.png" alt="ESUTSphere" className="w-8 h-8 rounded-full" />
-          <span className="text-base font-bold text-text-primary">ESUTSphere</span>
+          <Logo href="/" size="sm" /><div className="ml-auto"><ThemeButton /></div>
         </div>
 
         {/* Step progress */}
         <div className="flex items-center gap-1.5 mb-8">
           <div className="h-1 w-8 rounded-full bg-success" />
-          <div className="h-1 w-12 rounded-full bg-[linear-gradient(90deg,#7C3AED,#A855F7)]" />
+          <div className="h-1 w-12 rounded-full bg-[linear-gradient(90deg,#5B52F2,#7168F5)]" />
           <div className="h-1 w-6 rounded-full bg-white/[0.12]" />
           <span className="ml-auto text-xs font-medium text-text-disabled">Step <span className="text-brand-light font-semibold">2</span> of 3</span>
         </div>
 
         <h2 className="text-[22px] font-bold text-text-primary mb-1.5">Profile Setup</h2>
-        <p className="text-sm text-text-muted mb-7 leading-[22px]">This is how you&apos;ll appear to the ESUTSphere community.</p>
+        <p className="text-sm text-text-muted mb-7 leading-[22px]">This is how you&apos;ll appear to the AcadeSphere community.</p>
 
         {/* Photo Upload */}
         <div className="flex justify-center mb-7">
@@ -184,7 +175,7 @@ export default function Step2Page() {
                 className={`w-full h-12 bg-white/[0.04] border rounded-[10px] text-text-primary text-sm pl-8 pr-10 outline-hidden transition-all placeholder:text-text-disabled ${
                   usernameStatus === "available" ? "border-success shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" :
                   usernameStatus === "taken" ? "border-error shadow-[0_0_0_3px_rgba(239,68,68,0.12)]" :
-                  "border-white/10 focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)]"
+                  "border-white/10 focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)]"
                 }`}
                 value={username}
                 onChange={e => handleUsernameChange(e.target.value)}
@@ -196,7 +187,7 @@ export default function Step2Page() {
               </div>
             </div>
             <p className="text-xs text-text-disabled mt-1">
-              {username ? <>esut.sphere/@<span className="text-brand-light font-semibold">{username}</span></> : "3-20 chars, lowercase, numbers, underscores."}
+              {username ? <>AcadeSphere · @<span className="text-brand-light font-semibold">{username}</span></> : "3-20 chars, lowercase, numbers, underscores."}
             </p>
           </div>
 
@@ -207,7 +198,7 @@ export default function Step2Page() {
               required
               type="text"
               placeholder="John Doe"
-              className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm px-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all placeholder:text-text-disabled"
+              className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm px-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled"
               value={displayName}
               onChange={e => setDisplayName(e.target.value)}
             />
@@ -220,7 +211,7 @@ export default function Step2Page() {
               rows={3}
               placeholder="Passionate about software engineering..."
               maxLength={160}
-              className="w-full bg-white/[0.04] border border-white/10 rounded-[10px] py-3 px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(124,58,237,0.15)] transition-all resize-none placeholder:text-text-disabled"
+              className="w-full bg-white/[0.04] border border-white/10 rounded-[10px] py-3 px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all resize-none placeholder:text-text-disabled"
               value={bio}
               onChange={e => setBio(e.target.value)}
             />
@@ -240,7 +231,7 @@ export default function Step2Page() {
             <button
               type="submit"
               disabled={isSubmitting || usernameStatus === "taken" || usernameStatus === "checking"}
-              className="flex-1 h-12 bg-[linear-gradient(135deg,#7C3AED,#A855F7)] text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(124,58,237,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(124,58,237,0.5)] transition-all disabled:opacity-40 disabled:hover:translate-y-0 flex items-center justify-center"
+              className="flex-1 h-12 bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(91,82,242,0.5)] transition-all disabled:opacity-40 disabled:hover:translate-y-0 flex items-center justify-center"
             >
               {isSubmitting ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : "Continue"}
             </button>

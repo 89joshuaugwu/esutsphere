@@ -1,4 +1,5 @@
 "use client";
+import { useReviewFile } from "@/hooks/useReviewFile";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,6 +19,7 @@ const REJECTION_REASONS = [
 
 export default function ClassAdminApprovalsPage() {
   const { user: admin } = useAuth();
+  const [now] = useState(() => Date.now());
   const [pending, setPending] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [rejectModal, setRejectModal] = useState<User | null>(null);
@@ -26,21 +28,19 @@ export default function ClassAdminApprovalsPage() {
   const [processing, setProcessing] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [documentModal, setDocumentModal] = useState<User | null>(null);
+  const reviewUrl = useReviewFile(documentModal);
 
   const dept = admin?.classAdminDept || "";
   const level = admin?.classAdminLevel || "";
 
   useEffect(() => {
     if (!dept || !level) return;
-    loadPending();
+    let active = true;
+    void getClassAdminPending(dept,level).then(list => {
+      if (active) {setPending(list);setLoading(false);}
+    });
+    return () => {active = false;};
   }, [dept, level]);
-
-  async function loadPending() {
-    setLoading(true);
-    const p = await getClassAdminPending(dept, level);
-    setPending(p);
-    setLoading(false);
-  }
 
   const filtered = searchQuery
     ? pending.filter(u =>
@@ -84,7 +84,7 @@ export default function ClassAdminApprovalsPage() {
 
   const formatDate = (ts: { seconds?: number }) => {
     if (!ts?.seconds) return "—";
-    const diff = Date.now() - ts.seconds * 1000;
+    const diff = now - ts.seconds * 1000;
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     if (days === 0) return "Today";
     if (days === 1) return "Yesterday";
@@ -267,7 +267,7 @@ export default function ClassAdminApprovalsPage() {
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
               <div>
-                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}'s Admission Letter</h3>
+                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}’s verification document</h3>
                 <p className="text-[12px] text-text-muted">{documentModal.matricNumber} · {documentModal.department}</p>
               </div>
               <button
@@ -279,15 +279,15 @@ export default function ClassAdminApprovalsPage() {
             </div>
             
             <div className="flex-1 bg-black/40 overflow-hidden relative flex items-center justify-center p-4">
-              {documentModal.admissionLetterUrl.includes('.pdf') ? (
+              {!reviewUrl ? <p role="status">{reviewUrl === "" ? "This document is unavailable." : "Loading document…"}</p> : documentModal.admissionLetterUrl.includes('.pdf') ? (
                 <iframe
-                  src={documentModal.admissionLetterUrl}
+                  src={reviewUrl}
                   className="w-full h-full rounded-xl bg-white"
                   title="Admission Letter PDF Viewer"
                 />
               ) : (
                 <img
-                  src={documentModal.admissionLetterUrl}
+                  src={reviewUrl}
                   alt="Admission Letter"
                   className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
                 />
@@ -296,7 +296,7 @@ export default function ClassAdminApprovalsPage() {
 
             <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex justify-end gap-3">
                <a
-                  href={documentModal.admissionLetterUrl}
+                  href={reviewUrl || undefined} aria-disabled={!reviewUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="h-10 px-4 rounded-[10px] text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-primary hover:bg-white/[0.09]"

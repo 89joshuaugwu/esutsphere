@@ -13,14 +13,14 @@ export default function PrivacyPage() {
           <h1 className="font-display text-[32px] sm:text-[46px] text-text-primary leading-tight mb-4">
             Privacy Policy
           </h1>
-          <p className="text-sm text-text-muted">Last Updated: May 20, 2026</p>
+          <p className="text-sm text-text-muted">Last Updated: December 29, 2026</p>
         </div>
       </section>
 
       {/* ── Content ────────────────────────────────────────── */}
       <section className="py-16 max-w-[760px] mx-auto px-5 w-full text-text-secondary leading-[26px]">
         <p className="text-base mb-8">
-          Welcome to ESUTSphere. We take your privacy very seriously. This policy describes how we collect, store, process, and protect your information when you use our platform.
+          Welcome to AcadeSphere. We take your privacy very seriously. This policy describes how we collect, store, process, and protect your information when you use our platform.
         </p>
 
         <div className="space-y-10">
@@ -29,7 +29,7 @@ export default function PrivacyPage() {
               <Eye className="w-5 h-5 text-brand-light" /> 1. Information We Collect
             </h2>
             <p className="text-sm">
-              We collect your ESUT student portal verification files (verification document, matriculation/JAMB registration number, department, level) to verify your student status. We also collect basic profile info like username, email address, bio, and any academic resources, blogs, and posts you submit.
+              We collect your ESUT student portal verification files (verification document, matriculation/JAMB registration number, department, level) to verify your student or staff status. We also collect basic profile info like username, email address, bio, and any academic resources, blogs, and posts you submit.
             </p>
           </div>
 
@@ -47,7 +47,7 @@ export default function PrivacyPage() {
               <Lock className="w-5 h-5 text-warning" /> 3. Data Protection and Security
             </h2>
             <p className="text-sm">
-              All student verification documents are protected by strict backend rules and are only accessible by verified platform Administrators for approval processing. We use industry-standard Firebase security mechanisms to prevent unauthorized access.
+              New verification files are sent to Firebase Storage for review by platform or assigned class administrators. Earlier applications may have files in Cloudinary. Shared materials and profile images use Cloudinary. Saved revision guides use storage on your device. Contact us if you need help removing your information.
             </p>
           </div>
 
@@ -56,7 +56,7 @@ export default function PrivacyPage() {
               <ShieldAlert className="w-5 h-5 text-error" /> 4. Cookies & Tracking
             </h2>
             <p className="text-sm">
-              We use browser local storage and secure session cookies only to keep you logged in and preserve your light/dark mode preference.
+              Your browser stores your sign-in session, theme preference and saved guide list. If you enable notifications, Firebase also uses a device token to deliver updates. On a shared device, sign out and clear site data when you finish.
             </p>
           </div>
         </div>

@@ -4,7 +4,7 @@ export interface ScoredContent {
   authorId?: string;
   uploaderId?: string;
   department?: string;
-  createdAt?: any;
+  createdAt?: {seconds:number} | Date | string | number;
   likesCount?: number;
   commentsCount?: number;
   downloadCount?: number;
@@ -14,8 +14,8 @@ export interface ScoredContent {
 }
 
 export function rankContent<T extends ScoredContent>(
-  items: T[], 
-  user: any, 
+  items: T[],
+  user: Parameters<typeof isContentVisible>[1],
   followingIds: string[] = []
 ): T[] {
   // First, filter out any items that the user doesn't have permission to see
@@ -53,15 +53,13 @@ export function rankContent<T extends ScoredContent>(
     // Items that are newer get a boost
     let createdAtSecs = 0;
     if (item.createdAt) {
-      if (typeof item.createdAt.seconds === 'number') {
+      if (typeof item.createdAt === 'object' && 'seconds' in item.createdAt) {
         createdAtSecs = item.createdAt.seconds;
-      } else if (item.createdAt.toDate) {
-        createdAtSecs = item.createdAt.toDate().getTime() / 1000;
       } else {
         createdAtSecs = new Date(item.createdAt).getTime() / 1000;
       }
     }
-    
+
     if (createdAtSecs > 0) {
       const nowSecs = Date.now() / 1000;
       const ageInHours = Math.max(0, (nowSecs - createdAtSecs) / 3600);

@@ -1,4 +1,6 @@
 "use client";
+import { accountFetch } from "@/lib/api-client";
+
 import { useState } from "react";
 import { X, UploadCloud, CheckCircle } from "lucide-react";
 import toast from "react-hot-toast";
@@ -7,6 +9,12 @@ import PrivacySelector, { PrivacyType } from "@/components/common/PrivacySelecto
 import { useAuth } from "@/hooks/useAuth";
 
 type Step = 1 | 2 | 3;
+
+function currentSession() {
+  const date = new Date();
+  const first = date.getFullYear() - (date.getMonth()<8 ? 1 : 0);
+  return first+"/"+(first+1);
+}
 
 export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [step, setStep] = useState<Step>(1);
@@ -39,6 +47,7 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
 
   const handleUpload = async () => {
     if (files.length === 0 || !user) return;
+    if (files.some(file=>file.size>4*1024*1024)) { toast.error("Each file must be under 4 MB."); return; }
     setIsUploading(true);
     setProgress(10);
 
@@ -47,7 +56,7 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
       const uploadPromises = files.map(async (file, index) => {
         const formData = new FormData();
         formData.append("file", file);
-        const res = await fetch("/api/upload", {
+        const res = await accountFetch("/api/upload", {
           method: "POST",
           body: formData,
         });
@@ -75,7 +84,7 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
         department: user.department || "General",
         faculty: user.faculty || "General",
         level: user.currentLevel || "100L",
-        academicSession: "2023/2024",
+        academicSession: currentSession(),
         uploaderId: user.uid,
         uploaderName: user.displayName,
         uploaderUsername: user.username,
@@ -108,8 +117,8 @@ export default function UploadModal({ isOpen, onClose }: { isOpen: boolean; onCl
       setProgress(100);
       setStep(3);
       toast.success("Document uploaded successfully!");
-    } catch (error: any) {
-      toast.error(error.message || "Upload failed");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Upload failed");
     } finally {
       setIsUploading(false);
     }

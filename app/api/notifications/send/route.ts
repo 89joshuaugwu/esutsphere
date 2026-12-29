@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
-import { initializeApp, getApps, cert } from "firebase-admin/app";
+import { account, adminApp as getAdminApp, failure, HttpError, jsonBody, limitAction, validId, escapeText, validEmail } from "@/lib/server/access";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { notificationEmailTemplate, securityAlertTemplate, accountApprovedTemplate, accountRejectedTemplate } from "@/lib/email-templates";
 import nodemailer from "nodemailer";
-
-function getAdminApp() {
-  if (getApps().length > 0) return getApps()[0];
-  const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY || "{}");
-  return initializeApp({ credential: cert(sa) });
-}
 
 const transporter = nodemailer.createTransport({
   service: "gmail",
@@ -47,42 +42,45 @@ const TYPE_DEFAULTS: Record<string, { push: boolean; email: boolean }> = {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const {
-      type, recipientId, senderId, senderName, senderAvatar,
-      targetId, targetType, message, data,
-    } = body as {
-      type: NotificationType;
-      recipientId: string | string[];
-      senderId?: string;
-      senderName?: string;
-      senderAvatar?: string;
-      targetId?: string;
-      targetType?: string;
-      message: string;
-      data?: Record<string, string>;
+    const {uid:senderId,user} = await account(req);
+    const body = await jsonBody(req,32000);
+    const {targetId,targetType} = body;
+    const type = body.type as NotificationType;
+    const messages: Partial<Record<NotificationType,string>> = {
+      reaction:"reacted to your post.", comment:"commented on your post.", reply:"replied to your comment.",
+      new_follower:"started following you.", new_subscriber:"subscribed to your updates.", comment_like:"liked your comment.",
+      mention:"mentioned you.", subscribed_post:"published a new post.", subscribed_upload:"shared new study material."
     };
-
-    if (!type || !recipientId || !message) {
-      return NextResponse.json({ error: "Missing type, recipientId, or message" }, { status: 400 });
+    const test = type === "admin_announcement" && user.role === "super_admin" && body.recipientId === senderId;
+    if (typeof type !== "string" || (!test && !Object.hasOwn(messages,type))) throw new HttpError(403,"Unsupported notification.");
+    const message = test ? "AcadeSphere push notifications are working." : messages[type]!;
+    const recipients = Array.isArray(body.recipientId) ? [...new Set(body.recipientId)] : [body.recipientId];
+    if (!recipients.length || recipients.length > 100 || !recipients.every(validId) ||
+        (targetId != null && !validId(targetId)) || (targetType != null && (typeof targetType !== "string" || !/^[a-z_]{1,30}$/.test(targetType))))
+      throw new HttpError(400,"Invalid notification.");
+    if (recipients.length > 1 && !["mention","subscribed_post","subscribed_upload"].includes(type))
+      throw new HttpError(403,"Single recipient required.");
+    await limitAction("notifications:"+senderId,20);
+    const senderName = String(user.displayName || user.username || "A classmate").slice(0,70);
+    const senderAvatar = typeof user.profilePicture === "string" && user.profilePicture.startsWith("https://") ? user.profilePicture : undefined;
+    const data: Record<string,string> = {senderUsername: String(user.username || "")};
+    const fields = body.data as Record<string,unknown> | undefined;
+    for (const key of ["blogSlug","postTitle","docTitle","commentId","postId","reactionType"]) {
+      const value = fields?.[key];
+      if (typeof value === "string" && /^[\p{L}\p{N} _.-]{1,150}$/u.test(value)) data[key]=value;
     }
-
-    const recipients = Array.isArray(recipientId) ? recipientId : [recipientId];
-
     await Promise.all(
       recipients.map((uid) =>
         deliverNotification({
           type, uid, senderId, senderName, senderAvatar,
-          targetId, targetType, message, data,
+          targetId:targetId ?? undefined, targetType:targetType ?? undefined, message, data,
         })
       )
     );
 
     return NextResponse.json({ success: true, delivered: recipients.length });
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : "Notification delivery failed";
-    console.error("Notification send error:", msg);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return failure(error);
   }
 }
 
@@ -225,7 +223,7 @@ async function sendPushNotification(
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://esutsphere.vercel.app";
 
     // Format descriptive mature title
-    let displayTitle = "ESUTSphere";
+    let displayTitle = "AcadeSphere";
     switch (type) {
       case "new_follower":
         displayTitle = "👥 New Follower";
@@ -323,8 +321,8 @@ async function sendEmailNotification(
     const userDoc = await db.doc(`users/${uid}`).get();
     if (!userDoc.exists) return;
     const userData = userDoc.data();
-    const email = userData?.email;
-    const displayName = userData?.displayName || "there";
+    const email = (await getAuth(getAdminApp()).getUser(uid)).email;
+    const displayName = escapeText(String(userData?.displayName || "there"));
     if (!email) return;
 
     // Determine which emails to send to
@@ -358,14 +356,14 @@ async function sendEmailNotification(
           title: message.split(".")[0],
           message,
           actionUrl: `${process.env.NEXT_PUBLIC_APP_URL || "https://esutsphere.vercel.app"}/notifications`,
-          actionLabel: "View on ESUTSphere",
+          actionLabel: "View on AcadeSphere",
           displayName,
         });
     }
 
-    for (const to of toEmails) {
+    for (const to of toEmails.filter(validEmail).slice(0,5)) {
       await transporter.sendMail({
-        from: `"ESUTSphere" <${process.env.EMAIL_USER}>`,
+        from: `"AcadeSphere" <${process.env.EMAIL_USER}>`,
         to,
         subject: emailContent.subject,
         html: emailContent.html,

@@ -1,4 +1,5 @@
 'use client';
+import { type MemberSuggestion, suggestMembers, accountFetch } from "@/lib/api-client";
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -39,22 +40,19 @@ const REACTION_CONFIG: {
 ];
 
 export default function FeedPost({ post }: FeedPostProps) {
+  const [renderedAt] = useState(() => Date.now());
   const [activeReaction, setActiveReaction] = useState<ReactionType | null>(null);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [showFullContent, setShowFullContent] = useState(false);
   const [likesCount, setLikesCount] = useState(post.likesCount || 0);
   const [showComments, setShowComments] = useState(false);
-  const [comments, setComments] = useState<any[]>([]);
+  const [comments, setComments] = useState<import("@/types").Comment[]>([]);
   const [newComment, setNewComment] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string; authorId?: string } | null>(null);
   const [showMobileReactions, setShowMobileReactions] = useState(false);
-  const [isTouchDevice, setIsTouchDevice] = useState(false);
-
-  useEffect(() => {
-    setIsTouchDevice(window.matchMedia('(pointer: coarse)').matches);
-  }, []);
+  const [isTouchDevice] = useState(() => typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches);
 
   const { user } = useAuth();
 
@@ -93,7 +91,7 @@ export default function FeedPost({ post }: FeedPostProps) {
     if (!showComments) return;
     const commentsQ = query(collection(db, 'feed', post.id, 'comments'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(commentsQ, (snap) => {
-      setComments(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setComments(snap.docs.map(d => ({ ...d.data(), id:d.id } as import("@/types").Comment)));
     });
     return () => unsub();
   }, [showComments, post.id]);
@@ -137,7 +135,7 @@ export default function FeedPost({ post }: FeedPostProps) {
 
         // Trigger reaction notification
         if (post.authorId && post.authorId !== user.uid) {
-          fetch("/api/notifications/send", {
+          accountFetch("/api/notifications/send", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -206,7 +204,7 @@ export default function FeedPost({ post }: FeedPostProps) {
     const commentText = newComment.trim();
     setIsSubmittingComment(true);
     try {
-      const commentData: any = {
+      const commentData: Record<string, unknown> = {
         authorId: user.uid,
         authorName: user.displayName,
         authorUsername: user.username,
@@ -227,7 +225,7 @@ export default function FeedPost({ post }: FeedPostProps) {
       // Trigger comment/reply notification
       const recipientId = replyingTo?.authorId || post.authorId;
       if (recipientId && recipientId !== user.uid) {
-        fetch("/api/notifications/send", {
+        accountFetch("/api/notifications/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -258,7 +256,7 @@ export default function FeedPost({ post }: FeedPostProps) {
         const { resolveMentionRecipients } = await import("@/lib/firestore");
         const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
         if (recipientIds.length > 0) {
-          fetch("/api/notifications/send", {
+          accountFetch("/api/notifications/send", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -319,7 +317,7 @@ export default function FeedPost({ post }: FeedPostProps) {
     if (!timestamp) return 'just now';
     const seconds = timestamp?.seconds;
     if (!seconds) return 'just now';
-    const diff = Math.floor((Date.now() / 1000) - seconds);
+    const diff = Math.floor((renderedAt / 1000) - seconds);
     if (diff < 60) return 'just now';
     if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
@@ -328,7 +326,7 @@ export default function FeedPost({ post }: FeedPostProps) {
 
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
-  const [mentionResults, setMentionResults] = useState<any[]>([]);
+  const [mentionResults, setMentionResults] = useState<(MemberSuggestion & {isSpecial?:boolean})[]>([]);
   const [cursorPos, setCursorPos] = useState(0);
   const commentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -348,21 +346,8 @@ export default function FeedPost({ post }: FeedPostProps) {
       setMentionQuery(qText);
       setShowMentions(true);
       try {
-        const usersRef = collection(db, "users");
-        const { limit } = await import("firebase/firestore");
-        
-        let fetchedUsers: any[] = [];
-        if (qText) {
-          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } else {
-          const q = query(usersRef, limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        }
-
-        const matches: any[] = [];
+        const fetchedUsers = (await suggestMembers(qText)).slice(0,5);
+        const matches: (MemberSuggestion & {isSpecial?:boolean})[] = [];
         if ("all".startsWith(qText)) {
           matches.push({
             id: "special-all",

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { accountFetch } from "@/lib/api-client";
+import { useState, useRef, useEffect, useCallback, useEffectEvent } from "react";
 import { X, ShieldCheck, RefreshCw, Loader2, AlertTriangle } from "lucide-react";
 
 interface OtpModalProps {
@@ -52,20 +53,12 @@ export default function OtpModal({
     return () => clearInterval(t);
   }, [isOpen, expiresIn]);
 
-  // Auto-send OTP on open
-  useEffect(() => {
-    if (isOpen && resendCount === 0) {
-      handleSendOtp();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
-
   const handleSendOtp = useCallback(async () => {
     if (resendCount >= MAX_RESENDS) return;
     setSending(true);
     setError("");
     try {
-      const res = await fetch("/api/send-otp", {
+      const res = await (purpose === "two_factor" ? fetch : accountFetch)("/api/send-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, purpose, displayName }),
@@ -83,6 +76,19 @@ export default function OtpModal({
       setSending(false);
     }
   }, [email, purpose, displayName, resendCount]);
+
+  const sendInitial = useEffectEvent(() => { void handleSendOtp(); });
+  useEffect(() => {
+    const resetOrSend = window.setTimeout(() => {
+      if (isOpen) sendInitial();
+      else {
+        setResendCount(0);
+        setDigits(["", "", "", "", "", ""]);
+        setError("");
+      }
+    }, 0);
+    return () => window.clearTimeout(resetOrSend);
+  }, [isOpen]);
 
   const handleChange = (index: number, value: string) => {
     if (!/^\d*$/.test(value)) return;
@@ -123,7 +129,7 @@ export default function OtpModal({
     setVerifying(true);
     setError("");
     try {
-      const res = await fetch("/api/verify-otp", {
+      const res = await (purpose === "two_factor" ? fetch : accountFetch)("/api/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, code, purpose }),
@@ -161,7 +167,7 @@ export default function OtpModal({
           <div className="flex items-center gap-3">
             <div
               className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-              style={{ background: "rgba(124,58,237,0.12)", border: "1px solid rgba(124,58,237,0.2)" }}
+              style={{ background: "rgba(91,82,242,0.12)", border: "1px solid rgba(91,82,242,0.2)" }}
             >
               <ShieldCheck className="w-[18px] h-[18px] text-brand-light" />
             </div>
@@ -192,10 +198,10 @@ export default function OtpModal({
                 disabled={verifying || isExpired}
                 className="w-[46px] h-[56px] text-center text-[24px] font-bold rounded-xl border-2 outline-none transition-all disabled:opacity-40"
                 style={{
-                  background: digit ? "rgba(124,58,237,0.08)" : "rgba(255,255,255,0.03)",
-                  borderColor: digit ? "rgba(124,58,237,0.4)" : "rgba(255,255,255,0.1)",
+                  background: digit ? "rgba(91,82,242,0.08)" : "rgba(255,255,255,0.03)",
+                  borderColor: digit ? "rgba(91,82,242,0.4)" : "rgba(255,255,255,0.1)",
                   color: "var(--color-text-primary, #F8FAFC)",
-                  caretColor: "#7C3AED",
+                  caretColor: "#5B52F2",
                 }}
               />
             ))}
@@ -240,7 +246,7 @@ export default function OtpModal({
                 onClick={handleSendOtp}
                 disabled={!canResend}
                 className="flex items-center gap-2 text-[13px] font-semibold transition-all disabled:opacity-40"
-                style={{ color: canResend ? "#06B6D4" : "var(--color-text-disabled, #475569)" }}
+                style={{ color: canResend ? "#0F9996" : "var(--color-text-disabled, #475569)" }}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${sending ? "animate-spin" : ""}`} />
                 {cooldown > 0 ? `Resend in ${cooldown}s` : sending ? "Sending..." : "Resend Code"}

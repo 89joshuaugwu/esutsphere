@@ -157,10 +157,7 @@ export function useNotifications(uid: string | undefined) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!uid) {
-      setLoading(false);
-      return;
-    }
+    if (!uid) return;
 
     const q = query(
       collection(db, "notifications"),
@@ -220,10 +217,10 @@ export function useNotifications(uid: string | undefined) {
   const groupedByDate = useMemo(() => groupByDate(notifications), [notifications]);
 
   return {
-    notifications,
-    groupedByDate,
-    unreadCount,
-    loading,
+    notifications:uid ? notifications : [],
+    groupedByDate:uid ? groupedByDate : [],
+    unreadCount:uid ? unreadCount : 0,
+    loading:!!uid && loading,
     markAsRead,
     markAllRead,
     deleteNotification,

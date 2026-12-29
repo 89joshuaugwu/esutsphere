@@ -1,3 +1,4 @@
+import { accountFetch } from "@/lib/api-client";
 import { db } from '@/lib/firebase';
 import {
   collection,
@@ -47,20 +48,23 @@ export async function getUserByUid(uid: string): Promise<User | null> {
   }
 }
 
-export async function getUserByUsername(username: string): Promise<User | null> {
-  try {
-    const q = query(collection(db, 'users'), where('username', '==', username), limit(1));
-    const snap = await getDocs(q);
-    return snap.empty ? null : (snap.docs[0].data() as User);
-  } catch (error) {
-    console.error('Error fetching user by username:', error);
-    return null;
-  }
+export type MemberProfile = Pick<User,"uid" | "username" | "displayName" | "profilePicture" | "bio" | "socials" | "coverPhoto" |
+  "department" | "currentLevel" | "points" | "badges" | "isVerified" | "followersCount" | "followingCount" | "postsCount" |
+  "feedsCount" | "uploadsCount" | "totalDownloads"> & {createdAt?: {seconds:number}};
+
+async function profileRequest(username:string,available:boolean) {
+  return accountFetch("/api/profile",{method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({username,available})});
 }
 
-export async function checkUsernameAvailable(username: string): Promise<boolean> {
-  const user = await getUserByUsername(username);
-  return user === null;
+export async function getUserByUsername(username:string):Promise<MemberProfile | null> {
+  const result = await profileRequest(username,false);
+  return result.ok ? result.json() : null;
+}
+
+export async function checkUsernameAvailable(username:string):Promise<boolean> {
+  const result = await profileRequest(username,true);
+  if (!result.ok) throw new Error("Could not check username.");
+  return (await result.json()).available === true;
 }
 
 export async function createUserDoc(uid: string, data: Partial<User>): Promise<void> {
@@ -442,7 +446,7 @@ export async function toggleFollow(followerId: string, followingId: string): Pro
       try {
         const followerDoc = await getDoc(doc(db, 'users', followerId));
         const followerData = followerDoc.exists() ? followerDoc.data() : null;
-        fetch('/api/notifications/send', {
+        accountFetch('/api/notifications/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -594,7 +598,7 @@ export async function notifySubscribersOfUpload(
     const sender = await getUserByUid(uploaderId);
     if (!sender) return;
 
-    await fetch('/api/notifications/send', {
+    await accountFetch('/api/notifications/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -627,7 +631,7 @@ export async function notifySubscribersOfPost(
     const sender = await getUserByUid(authorId);
     if (!sender) return;
 
-    await fetch('/api/notifications/send', {
+    await accountFetch('/api/notifications/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -711,7 +715,7 @@ async function triggerNotification(opts: {
     const sender = await getUserByUid(opts.senderId);
     if (!sender) return;
     
-    await fetch('/api/notifications/send', {
+    await accountFetch('/api/notifications/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

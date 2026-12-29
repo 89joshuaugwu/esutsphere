@@ -19,8 +19,8 @@ interface Stats {
 }
 
 const STAT_CARDS = [
-  { key: "totalUsers", label: "Total Users", icon: Users, color: "#7C3AED", rgb: "124,58,237" },
-  { key: "totalDocuments", label: "Total Documents", icon: FileText, color: "#06B6D4", rgb: "6,182,212" },
+  { key: "totalUsers", label: "Total Users", icon: Users, color: "#5B52F2", rgb: "91,82,242" },
+  { key: "totalDocuments", label: "Total Documents", icon: FileText, color: "#0F9996", rgb: "15,153,150" },
   { key: "pendingApprovals", label: "Pending Approvals", icon: Clock, color: "#F59E0B", rgb: "245,158,11" },
   { key: "totalPosts", label: "Blog Posts", icon: Zap, color: "#10B981", rgb: "16,185,129" },
   { key: "pendingReports", label: "Reported Content", icon: AlertTriangle, color: "#EF4444", rgb: "239,68,68" },
@@ -155,7 +155,7 @@ export default function SuperAdminOverview() {
                   </div>
                   <span
                     className="text-[10px] font-bold uppercase tracking-[0.4px] px-[7px] py-[2px] rounded-full shrink-0"
-                    style={{ background: "rgba(124,58,237,0.12)", color: "#A855F7", border: "1px solid rgba(124,58,237,0.25)" }}
+                    style={{ background: "rgba(91,82,242,0.12)", color: "#7168F5", border: "1px solid rgba(91,82,242,0.25)" }}
                   >
                     Student
                   </span>
@@ -195,9 +195,9 @@ export default function SuperAdminOverview() {
                 const action = log.action as string;
                 const iconConfig = action.includes("approve") ? { bg: "rgba(16,185,129,0.12)", color: "#10B981", icon: "✓" }
                   : action.includes("reject") ? { bg: "rgba(239,68,68,0.10)", color: "#EF4444", icon: "✗" }
-                  : action.includes("assign") ? { bg: "rgba(124,58,237,0.12)", color: "#A855F7", icon: "⚡" }
+                  : action.includes("assign") ? { bg: "rgba(91,82,242,0.12)", color: "#7168F5", icon: "⚡" }
                   : action.includes("remove") ? { bg: "rgba(239,68,68,0.10)", color: "#EF4444", icon: "🗑" }
-                  : { bg: "rgba(6,182,212,0.10)", color: "#06B6D4", icon: "📝" };
+                  : { bg: "rgba(15,153,150,0.10)", color: "#0F9996", icon: "📝" };
 
                 return (
                   <div
@@ -245,7 +245,7 @@ export default function SuperAdminOverview() {
         <Link
           href="/admin/users"
           className="flex items-center gap-3 p-4 rounded-xl transition-all hover:-translate-y-0.5"
-          style={{ background: "rgba(124,58,237,0.06)", border: "1px solid rgba(124,58,237,0.15)" }}
+          style={{ background: "rgba(91,82,242,0.06)", border: "1px solid rgba(91,82,242,0.15)" }}
         >
           <Users className="w-5 h-5 text-brand-light shrink-0" />
           <div className="flex-1">

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useFCM } from "@/hooks/useFCM";
+import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import TopNav from "@/components/layout/TopNav";
 import Sidebar from "@/components/layout/Sidebar";
@@ -21,17 +22,13 @@ export default function AppLayout({
   const isPending = user && user.approvalStatus !== "approved";
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/firebase-messaging-sw.js")
-          .then((reg) => console.log("PWA Service Worker registered: ", reg.scope))
-          .catch((err) => console.error("PWA Service Worker registration failed: ", err));
-      });
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/firebase-messaging-sw.js").catch(() => {});
     }
   }, []);
 
   // While auth is loading, show a minimal shell to avoid flicker
-  if (loading) {
+  if (loading && !["/about","/privacy","/terms","/contact"].includes(pathname)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg-base">
         <span className="w-8 h-8 border-4 border-brand border-t-transparent rounded-full animate-spin" />
@@ -46,8 +43,8 @@ export default function AppLayout({
     return (
       <div className="flex flex-col min-h-screen">
         <LandingNav />
-        <main className="flex-1 pt-[68px]">
-          <div className="px-4 md:px-7 lg:px-8 py-0">
+        <main className="flex-1 public-page">
+          <div className={isPublicStatic ? "" : "wrap browse-content"}>
             {children}
           </div>
         </main>
@@ -92,7 +89,7 @@ export default function AppLayout({
 }
 
 function FCMPermissionBanner() {
-  const { permission, requestPermissionAndGetToken } = require("@/hooks/useFCM").useFCM();
+  const { permission, requestPermissionAndGetToken } = useFCM();
   const [dismissed, setDismissed] = useState(false);
 
   if (permission === 'granted' || permission === 'denied' || dismissed) {
@@ -125,14 +122,10 @@ function FCMPermissionBanner() {
 
 function PWAInstallBanner() {
   const { isInstallable, installApp } = usePWAInstall();
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    const isDismissed = localStorage.getItem("esutsphere_pwa_dismissed") === "true";
-    if (isDismissed) {
-      setDismissed(true);
-    }
-  }, []);
+  const [dismissed, setDismissed] = useState(() => {
+    try { return localStorage.getItem("esutsphere_pwa_dismissed")==="true"; }
+    catch {return false;}
+  });
 
   if (!isInstallable || dismissed) return null;
 
@@ -152,12 +145,12 @@ function PWAInstallBanner() {
   return (
     <div className="mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-3 rounded-xl bg-cyan/[0.08] border border-cyan/20 flex items-start sm:items-center gap-3 relative overflow-hidden">
       <div className="absolute top-0 left-0 bottom-0 w-1 bg-cyan" />
-      <img src="/logo.png" alt="ESUTSphere Logo" className="w-9 h-9 rounded-full object-cover shrink-0 border border-white/10" />
+      <img src="/logo.png" alt="AcadeSphere Logo" className="w-9 h-9 rounded-full object-cover shrink-0 border border-white/10" />
       <div className="flex-1 min-w-0">
         <p className="text-[13px] font-semibold text-cyan flex items-center gap-1.5">
-          <Download className="w-3.5 h-3.5" /> Install ESUTSphere Web App
+          <Download className="w-3.5 h-3.5" /> Install AcadeSphere Web App
         </p>
-        <p className="text-[11px] text-text-muted mt-0.5">Access class updates, notes, and peer chat directly from your home screen with a full app vibe!</p>
+        <p className="text-[11px] text-text-muted mt-0.5">Open your campus feed and saved resources from your home screen.</p>
       </div>
       <div className="flex gap-2 shrink-0">
         <button 
@@ -197,7 +190,7 @@ function GlobalAnnouncementBanner() {
   if (!announcement) return null;
 
   return (
-    <div className="mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-3 rounded-xl bg-[rgba(124,58,237,0.1)] border border-[rgba(124,58,237,0.2)] flex items-center gap-3 relative overflow-hidden">
+    <div className="mx-3 md:mx-7 lg:mx-8 mt-3 px-3 md:px-4 py-3 rounded-xl bg-[rgba(91,82,242,0.1)] border border-[rgba(91,82,242,0.2)] flex items-center gap-3 relative overflow-hidden">
       <div className="absolute top-0 left-0 bottom-0 w-1 bg-brand" />
       <div className="w-8 h-8 rounded-full bg-brand/20 flex items-center justify-center shrink-0">
         <span className="text-lg">📢</span>
@@ -212,7 +205,7 @@ function GlobalAnnouncementBanner() {
 
 function GlobalAdvertBanner() {
   const [advert, setAdvert] = useState<{ image: string; link: string; show: boolean } | null>(null);
-  const [dismissed, setDismissed] = useState(true); // default true to avoid hydration mismatch
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     // Check localStorage
@@ -223,8 +216,6 @@ function GlobalAdvertBanner() {
         return;
       }
     }
-    setDismissed(false);
-
     let unsub = () => {};
     import("firebase/firestore").then(({ doc, onSnapshot }) => {
       import("@/lib/firebase").then(({ db }) => {
@@ -233,7 +224,7 @@ function GlobalAdvertBanner() {
             const data = snap.data();
             setAdvert({
               image: data.advertImage || "",
-              link: data.advertLink || "",
+              link: /^https:\/\//i.test(data.advertLink) ? data.advertLink : "",
               show: data.showAdvert || false
             });
           }
@@ -271,15 +262,15 @@ function GlobalAdvertBanner() {
 
 const BADGE_DATA: Record<string, { emoji: string; name: string; desc: string; color: string; rgb: string }> = {
   top_contributor: { emoji: "🏆", name: "Top Contributor", desc: "Uploaded 50+ documents", color: "#F59E0B", rgb: "245,158,11" },
-  note_legend:     { emoji: "📝", name: "Note Legend", desc: "500+ downloads on notes", color: "#A855F7", rgb: "168,85,247" },
-  research_king:   { emoji: "🔬", name: "Research King", desc: "10+ research papers", color: "#06B6D4", rgb: "6,182,212" },
+  note_legend:     { emoji: "📝", name: "Note Legend", desc: "500+ downloads on notes", color: "#7168F5", rgb: "113,104,245" },
+  research_king:   { emoji: "🔬", name: "Research King", desc: "10+ research papers", color: "#0F9996", rgb: "15,153,150" },
   popular:         { emoji: "⭐", name: "Popular", desc: "1000+ followers", color: "#EC4899", rgb: "236,72,153" },
   viral_content:   { emoji: "🔥", name: "Viral Content", desc: "Post reached 5000+ views", color: "#F97316", rgb: "249,115,22" },
   consistent:      { emoji: "📅", name: "Consistent", desc: "Active 30 days straight", color: "#10B981", rgb: "16,185,129" },
 };
 
 function ConnectivityBanner() {
-  const [status, setStatus] = useState<"none" | "offline" | "unstable" | "stable">("none");
+  const [status, setStatus] = useState<"none" | "offline" | "unstable" | "stable">(() => typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "none");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -299,13 +290,7 @@ function ConnectivityBanner() {
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 
-    // Initial check
-    if (!navigator.onLine) {
-      setStatus("offline");
-    }
-
-    // Unstable connection detection
-    const conn = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+    const conn = (navigator as Navigator & {connection?: EventTarget & {saveData:boolean;effectiveType:string;rtt:number}}).connection;
     const checkSpeed = () => {
       if (navigator.onLine) {
         if (conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g' || conn.rtt > 1200)) {
@@ -376,35 +361,29 @@ function BadgeMilestonePopup() {
   const { user } = useAuth();
   const [newBadge, setNewBadge] = useState<string | null>(null);
   const [showPopup, setShowPopup] = useState(false);
-  const prevBadgesRef = useState<string[]>([]);
-
+  const previous = useRef<{uid:string;badges:string[]} | null>(null);
+  const expire = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!user) {
-      prevBadgesRef[1]([]);
-      return;
-    }
-    const currentBadges = user.badges || [];
-    const prevBadges = prevBadgesRef[0];
-
-    // Trigger popup when new badge is added dynamically during the session
-    if (prevBadges.length > 0 && currentBadges.length > prevBadges.length) {
-      const newlyEarned = currentBadges.filter(b => !prevBadges.includes(b));
-      if (newlyEarned.length > 0) {
-        setNewBadge(newlyEarned[0]);
-        setShowPopup(true);
-        const timer = setTimeout(() => {
-          setShowPopup(false);
-        }, 6000);
-        return () => clearTimeout(timer);
-      }
-    }
-
-    prevBadgesRef[1](currentBadges);
-  }, [user?.badges]);
+    const last = previous.current;
+    if (!user) { previous.current = null; return; }
+    const badges = user.badges || [];
+    previous.current = {uid:user.uid,badges};
+    if (last?.uid !== user.uid) return;
+    const earned = badges.find(b => !last.badges.includes(b));
+    if (!earned) return;
+    const frame = requestAnimationFrame(() => {
+      setNewBadge(earned);
+      setShowPopup(true);
+      clearTimeout(expire.current);
+      expire.current = window.setTimeout(() => setShowPopup(false),6000);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [user]);
+  useEffect(() => () => clearTimeout(expire.current), []);
 
   if (!showPopup || !newBadge) return null;
 
-  const details = BADGE_DATA[newBadge] || { emoji: "🏆", name: newBadge.replace("_", " "), desc: "Earning milestone reached!", color: "#7C3AED", rgb: "124,58,237" };
+  const details = BADGE_DATA[newBadge] || { emoji: "🏆", name: newBadge.replace("_", " "), desc: "Earning milestone reached!", color: "#5B52F2", rgb: "91,82,242" };
 
   return (
     <AnimatePresence>

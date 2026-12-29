@@ -8,7 +8,7 @@ import { motion, AnimatePresence } from "motion/react";
 
 export default function NotificationDropdown() {
   const [isOpen, setIsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<import("@/types").Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -21,11 +21,11 @@ export default function NotificationDropdown() {
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const notifs: any[] = [];
+      const notifs: import("@/types").Notification[] = [];
       let unread = 0;
       snapshot.forEach(doc => {
         const data = doc.data();
-        notifs.push({ id: doc.id, ...data });
+        notifs.push({ ...data, id: doc.id } as import("@/types").Notification);
         if (!data.isRead) unread++;
       });
       setNotifications(notifs);
@@ -79,13 +79,13 @@ export default function NotificationDropdown() {
             <div className="max-h-80 overflow-y-auto">
               {notifications.length === 0 ? (
                 <div className="p-6 text-center text-text-muted text-sm">
-                  You're all caught up!
+                  You’re all caught up!
                 </div>
               ) : (
                 notifications.map(n => (
                   <Link 
                     key={n.id}
-                    href={n.link || "#"}
+                    href={n.link?.startsWith("/") && !n.link.startsWith("//") ? n.link : "/notifications"}
                     onClick={() => markAsRead(n.id)}
                     className={`flex items-start gap-3 p-4 border-b border-white/5 hover:bg-white/5 transition-colors ${!n.isRead ? 'bg-brand/5' : ''}`}
                   >

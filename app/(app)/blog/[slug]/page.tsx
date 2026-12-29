@@ -1,13 +1,17 @@
 "use client";
+import { type MemberSuggestion, suggestMembers, accountFetch } from "@/lib/api-client";
+
+import DOMPurify from "dompurify";
+import { firebaseReady } from "@/lib/firebase";
 import { use, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowLeft, Calendar, Clock, Eye, Heart, MessageCircle, Bookmark, Share2, Flame, Lightbulb, Laugh, X } from "lucide-react";
 import { motion } from "motion/react";
 import { POST_CATEGORIES } from "@/constants/departments";
 import { useAuth } from "@/hooks/useAuth";
-import { getUserByUid } from "@/lib/firestore";
+import { getUserByUsername, type MemberProfile } from "@/lib/firestore";
 import toast from "react-hot-toast";
-import type { User, ReactionType } from "@/types";
+import type { ReactionType } from "@/types";
 
 const CATEGORY_COLORS: Record<string, string> = {
   campus_news: "bg-cyan/[0.12] text-cyan border-cyan/25",
@@ -35,16 +39,17 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   const { slug } = use(params);
   const { user } = useAuth();
 
-  const [post, setPost] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [renderedAt] = useState(() => Date.now());
+  const [post, setPost] = useState<import("@/types").Post | null>(null);
+  const [loading, setLoading] = useState(firebaseReady);
   const [activeReaction, setActiveReaction] = useState<ReactionType | null>(null);
   const [isBookmarked, setIsBookmarked] = useState(false);
-  const [authorProfile, setAuthorProfile] = useState<User | null>(null);
+  const [authorProfile, setAuthorProfile] = useState<MemberProfile | null>(null);
   const [likesCount, setLikesCount] = useState(0);
   const [commentsCount, setCommentsCount] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
   
-  const [comments, setComments] = useState<any[]>([]);
+  const [comments, setComments] = useState<import("@/types").Comment[]>([]);
   const [newComment, setNewComment] = useState("");
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string; authorId?: string } | null>(null);
@@ -53,6 +58,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   useEffect(() => {
     let unsubComments = () => {};
 
+    if (!firebaseReady) return;
     async function loadPost() {
       try {
         const { collection, query, where, getDocs, updateDoc, increment, onSnapshot, doc, getDoc } = await import("firebase/firestore");
@@ -76,10 +82,10 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         }
         
         if (docSnap) {
-          const postData = { id: docSnap.id, ...docSnap.data() } as any;
+          const postData = { id: docSnap.id, ...docSnap.data() } as import("@/types").Post;
           
           const { isContentVisible } = await import("@/lib/privacy");
-          if (!isContentVisible(postData, user)) {
+          if ((postData.isPublished === false && postData.authorId !== user?.uid) || !isContentVisible(postData, user)) {
             setPermissionDenied(true);
             setLoading(false);
             return;
@@ -89,9 +95,9 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           setLikesCount(postData.likesCount || 0);
           setCommentsCount(postData.commentsCount || 0);
           
-          if (postData.authorId) {
+          if (user && postData.authorUsername) {
             try {
-              const authorData = await getUserByUid(postData.authorId);
+              const authorData = await getUserByUsername(postData.authorUsername);
               setAuthorProfile(authorData);
             } catch (error) {
               console.error("Failed to load author profile", error);
@@ -124,7 +130,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           const { orderBy } = await import("firebase/firestore");
           const commentsQ = query(collection(db, 'posts', docSnap.id, 'comments'), orderBy('createdAt', 'desc'));
           unsubComments = onSnapshot(commentsQ, (csnap) => {
-            setComments(csnap.docs.map(d => ({ id: d.id, ...d.data() })));
+            setComments(csnap.docs.map(d => ({ ...d.data(), id:d.id } as import("@/types").Comment)));
           });
 
         }
@@ -176,7 +182,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
         // Trigger reaction notification
         if (post.authorId && post.authorId !== user.uid) {
-          fetch("/api/notifications/send", {
+          accountFetch("/api/notifications/send", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -250,7 +256,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       const { collection, addDoc, updateDoc, doc, increment, serverTimestamp } = await import("firebase/firestore");
       const { db } = await import("@/lib/firebase");
 
-      const docData: any = {
+      const docData: Record<string, unknown> = {
         authorId: user.uid,
         authorName: user.displayName,
         authorUsername: user.username,
@@ -275,7 +281,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       // Trigger comment/reply notification
       const recipientId = isReply ? (finalReplyingTo?.authorId || post.authorId) : post.authorId;
       if (recipientId && recipientId !== user.uid) {
-        fetch("/api/notifications/send", {
+        accountFetch("/api/notifications/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -307,7 +313,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         const { resolveMentionRecipients } = await import("@/lib/firestore");
         const recipientIds = await resolveMentionRecipients(user.uid, specificUsernames, hasAll, hasClass);
         if (recipientIds.length > 0) {
-          fetch("/api/notifications/send", {
+          accountFetch("/api/notifications/send", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -337,7 +343,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
   const handleShare = async (platform?: 'whatsapp' | 'twitter') => {
     const url = window.location.href;
-    const title = post?.title || "ESUTSphere Blog";
+    const title = post?.title || "AcadeSphere Blog";
     
     if (platform === 'whatsapp') {
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(title + " " + url)}`, '_blank');
@@ -360,11 +366,11 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     }
   };
 
-  const formatTime = (timestamp: any) => {
+  const formatTime = (timestamp: {seconds:number}) => {
     if (!timestamp) return 'just now';
     const seconds = timestamp?.seconds;
     if (!seconds) return 'just now';
-    const diff = Math.floor((Date.now() / 1000) - seconds);
+    const diff = Math.floor((renderedAt / 1000) - seconds);
     if (diff < 60) return 'just now';
     if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
@@ -373,7 +379,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
-  const [mentionResults, setMentionResults] = useState<any[]>([]);
+  const [mentionResults, setMentionResults] = useState<(MemberSuggestion & {isSpecial?:boolean})[]>([]);
   const [cursorPos, setCursorPos] = useState(0);
   const commentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -393,22 +399,8 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       setMentionQuery(qText);
       setShowMentions(true);
       try {
-        const { collection, query, where, getDocs, limit } = await import("firebase/firestore");
-        const { db } = await import("@/lib/firebase");
-        const usersRef = collection(db, "users");
-        
-        let fetchedUsers: any[] = [];
-        if (qText) {
-          const q = query(usersRef, where("username", ">=", qText), where("username", "<=", qText + "\uf8ff"), limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } else {
-          const q = query(usersRef, limit(5));
-          const snap = await getDocs(q);
-          fetchedUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        }
-
-        const matches: any[] = [];
+        const fetchedUsers = (await suggestMembers(qText)).slice(0,5);
+        const matches: (MemberSuggestion & {isSpecial?:boolean})[] = [];
         if ("all".startsWith(qText)) {
           matches.push({
             id: "special-all",
@@ -564,7 +556,11 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         {/* Article Body */}
         <article 
           className="blog-article-body flex-1 min-w-0 pb-12"
-          dangerouslySetInnerHTML={{ __html: post.content || "<p>No content available.</p>" }}
+          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(post.content || "", {
+            ALLOWED_TAGS: ["p","h1","h2","h3","h4","li","ul","ol","pre","code","s","blockquote","strong","em","b","i","a","br","hr","u","img","span"],
+            ALLOWED_ATTR: ["src","href","alt","title","start"],
+            ALLOW_DATA_ATTR: false,
+          }) }}
         />
 
         {/* Sidebar — Desktop only */}
@@ -663,7 +659,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           </div>
           <button 
             onClick={() => setShowComments(true)}
-            className="w-full sm:w-auto h-10 px-5 bg-brand hover:bg-brand-light text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 transition-all shadow-[0_4px_16px_rgba(124,58,237,0.2)]"
+            className="w-full sm:w-auto h-10 px-5 bg-brand hover:bg-brand-light text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 transition-all shadow-[0_4px_16px_rgba(91,82,242,0.2)]"
           >
             Open Comments Modal
           </button>
