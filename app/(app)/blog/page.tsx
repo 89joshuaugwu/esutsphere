@@ -1,13 +1,19 @@
 "use client";
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useEffectEvent } from "react";
 import Link from "next/link";
 import PageHeading from "@/components/layout/PageHeading";
 import { firebaseReady } from "@/lib/firebase";
-import { PenLine, Heart, MessageCircle, Eye, Clock, LogIn } from "lucide-react";
+import { PenLine, Heart, MessageCircle, ArrowUpRight, Clock, LogIn } from "lucide-react";
 import { POST_CATEGORIES } from "@/constants/departments";
 import { useAuth } from "@/hooks/useAuth";
 import type { Post } from "@/types";
 
+
+// Reserve the large lead for substantial illustrated articles. Short updates remain readable in the list.
+function hasArticlePreview(post:Post) {
+  return (post.title?.trim().length || 0) >= 8 && (post.excerpt?.trim().length || 0) >= 60 &&
+    /^https:\/\//i.test(post.coverImage || "");
+}
 
 const ALL_CATEGORIES = [{ value: "all", label: "All", emoji: "📋" }, ...POST_CATEGORIES];
 
@@ -42,7 +48,7 @@ export default function BlogListingPage() {
     loadFollowing();
   }, [user]);
 
-  const fetchPosts = async (isLoadMore = false) => {
+  const fetchPosts = useEffectEvent(async (isLoadMore = false) => {
     if (!firebaseReady) return;
     try {
       const { collection, query, orderBy, limit, getDocs, startAfter, where } = await import("firebase/firestore");
@@ -83,10 +89,10 @@ export default function BlogListingPage() {
       setLoading(false);
       setIsLoadingMore(false);
     }
-  };
+  });
 
   useEffect(() => {
-    const timer = setTimeout(fetchPosts, 0);
+    const timer = setTimeout(() => void fetchPosts(), 0);
     return () => clearTimeout(timer);
   }, []); // Re-fetch only on mount, client side filter for categories for now
 
@@ -104,7 +110,9 @@ export default function BlogListingPage() {
     return () => observer.disconnect();
   }, [hasMore, loading, isLoadingMore, lastDoc]);
 
-  const featuredPost = activeCategory === "all" ? posts.find(p=>p.isFeatured) || posts[0] : undefined;
+  const featuredPost = activeCategory === "all"
+    ? posts.find(post => post.isFeatured && hasArticlePreview(post)) || posts.find(hasArticlePreview)
+    : undefined;
   const filteredPosts = useMemo(() => {
     const list = posts.filter(p => p.id !== featuredPost?.id);
     if (activeCategory === "all") return list;
@@ -122,42 +130,31 @@ export default function BlogListingPage() {
       {/* ── Featured Post Hero ──────────────────────────── */}
       {featuredPost && (
         <Link
-          href={`/blog/${featuredPost.slug}`}
-          className="featured-article group block mt-6 rounded-[20px] overflow-hidden relative min-h-[320px] md:min-h-[380px] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
+          href={`/blog/${featuredPost.slug || featuredPost.id}`}
+          className="group grid md:grid-cols-2 items-stretch mt-6 rounded-[22px] overflow-hidden border border-[var(--line)] bg-[var(--surface)] transition-transform duration-300 hover:-translate-y-1"
         >
-          {featuredPost.coverImage && <img
-            src={featuredPost.coverImage}
-            alt={featuredPost.title}
-            className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-          />}
-          <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(8,8,16,0.97)_0%,rgba(8,8,16,0.7)_40%,rgba(8,8,16,0.1)_100%)]" />
-          <div className="absolute bottom-0 left-0 right-0 p-6 md:p-8 z-10">
-            <div className="flex items-center gap-2.5 mb-3.5">
-              <span className="bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-[11px] font-bold uppercase tracking-[0.5px] px-2.5 py-1 rounded-full">
-                Featured
+          <div className="relative min-h-[186px] md:min-h-[344px] overflow-hidden bg-[var(--hint)]">
+            <img src={featuredPost.coverImage} alt="" className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          </div>
+          <div className="p-5 md:p-8 lg:p-10 flex flex-col justify-center min-w-0">
+            <div className="flex flex-wrap items-center gap-2 mb-4 text-sm">
+              <span className="bg-[var(--tint)] text-[var(--violet)] text-xs font-bold px-3 py-1.5 rounded-full">
+                {featuredPost.isFeatured ? "Featured" : "Spotlight"}
               </span>
-              <span className="text-[13px] font-semibold text-text-secondary">
+              <span className="font-semibold text-text-secondary">
                 {POST_CATEGORIES.find(c => c.value === featuredPost.category)?.label}
               </span>
-              <span className="text-text-disabled">·</span>
-              <span className="text-xs text-text-muted">{featuredPost.readingTimeMinutes} min read</span>
+              <span className="text-text-muted">· {featuredPost.readingTimeMinutes} min read</span>
             </div>
-            <h2 className="font-display text-[clamp(22px,2.8vw,34px)] text-text-primary leading-[1.2] mb-3">
-              {featuredPost.title}
-            </h2>
-            <p className="text-[15px] text-text-secondary leading-6 max-w-[600px] mb-5 line-clamp-2">
-              {featuredPost.excerpt}
-            </p>
-            <div className="flex items-center gap-2.5">
-              <img
-                src={featuredPost.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${featuredPost.authorUsername}`}
-                alt={featuredPost.authorName}
-                className="w-[34px] h-[34px] rounded-full border-2 border-white/15 object-cover"
-              />
-              <div>
-                <p className="text-[13px] font-semibold text-text-primary">{featuredPost.authorName}</p>
-                <p className="text-xs text-text-muted">{featuredPost.createdAt?.toDate?.().toLocaleDateString("en-NG") || ""}</p>
+            <h2 className="font-display text-[clamp(23px,2.6vw,36px)] leading-[1.18] mb-3 break-words group-hover:text-brand-light transition-colors">{featuredPost.title}</h2>
+            <p className="text-[15px] text-text-muted leading-6 mb-6 line-clamp-3 break-words">{featuredPost.excerpt}</p>
+            <div className="flex items-center gap-3">
+              <img src={featuredPost.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${featuredPost.authorUsername}`} alt="" className="size-9 rounded-full object-cover" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold truncate">{featuredPost.authorName}</p>
+                <p className="text-xs text-text-muted">{featuredPost.createdAt?.toDate?.().toLocaleDateString("en-NG",{day:"numeric",month:"short",year:"numeric"}) || ""}</p>
               </div>
+              <ArrowUpRight className="ml-auto text-brand-light shrink-0" size={22} />
             </div>
           </div>
         </Link>
@@ -184,58 +181,23 @@ export default function BlogListingPage() {
       {/* ── Post Grid ──────────────────────────────────────── */}
       <div className="pb-6">
         {filteredPosts.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {filteredPosts.map((post, i) => (
-              <Link
-                key={post.id}
-                href={`/blog/${post.slug}`}
-                className="group bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-2xl overflow-hidden transition-all duration-[220ms] hover:border-white/[0.14] hover:-translate-y-[3px] hover:shadow-[0_12px_40px_rgba(0,0,0,0.4)] flex flex-col"
-                style={{ animation: `card-enter 0.4s cubic-bezier(0.16,1,0.3,1) ${i * 60}ms both` }}
-              >
-                {/* Cover */}
-                <div className="h-[180px] overflow-hidden">
-                  {post.coverImage ? (
-                    <img
-                      src={post.coverImage}
-                      alt={post.title}
-                      className="w-full h-full object-cover transition-transform duration-400 group-hover:scale-[1.04]"
-                    />
-                  ) : (
-                    <div className="h-full bg-[linear-gradient(135deg,rgba(91,82,242,0.15),rgba(15,153,150,0.08))] flex items-center justify-center text-5xl opacity-60">
-                      📝
-                    </div>
-                  )}
-                </div>
-                {/* Content */}
-                <div className="p-[18px] flex-1 flex flex-col gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className={`text-[11px] font-bold uppercase tracking-[0.4px] px-2 py-[3px] rounded-full border bg-white/10 text-text-muted border-white/10`}>
-                      {POST_CATEGORIES.find(c => c.value === post.category)?.label}
-                    </span>
-                    <span className="text-xs text-text-disabled flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> {post.readingTimeMinutes} min
-                    </span>
+          <div className="grid gap-4" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,320px),1fr))"}}>
+            {filteredPosts.map(post => (
+              <Link key={post.id} href={`/blog/${post.slug || post.id}`}
+                className="group flex flex-col min-w-0 bg-[var(--surface)] border border-[var(--line)] rounded-2xl overflow-hidden transition-transform duration-200 hover:-translate-y-1">
+                {hasArticlePreview(post) && <img src={post.coverImage} alt="" loading="lazy" className="h-[180px] w-full object-cover" />}
+                <div className="p-5 flex-1 flex flex-col gap-2.5">
+                  <div className="flex items-center flex-wrap gap-3">
+                    <span className="text-xs font-semibold text-brand-light">{POST_CATEGORIES.find(c => c.value === post.category)?.label}</span>
+                    <span className="text-xs text-text-muted flex items-center gap-1"><Clock size={13}/> {post.readingTimeMinutes || 1} min</span>
+                    <ArrowUpRight className="ml-auto text-brand-light" size={18} />
                   </div>
-                  <h3 className="font-display text-lg text-text-primary leading-[1.3] line-clamp-2 group-hover:text-brand-light transition-colors">
-                    {post.title}
-                  </h3>
-                  <p className="text-[13px] text-text-muted leading-5 line-clamp-2 flex-1">
-                    {post.excerpt}
-                  </p>
-                  {/* Footer */}
-                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.06] mt-auto">
-                    <div className="flex items-center gap-[7px]">
-                      <img
-                        src={post.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.authorUsername}`}
-                        alt={post.authorName}
-                        className="w-6 h-6 rounded-full object-cover"
-                      />
-                      <span className="text-xs font-medium text-text-muted">{post.authorName}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs text-text-disabled">
-                      <span className="flex items-center gap-1"><Heart className="w-3 h-3" /> {post.likesCount}</span>
-                      <span className="flex items-center gap-1"><MessageCircle className="w-3 h-3" /> {post.commentsCount}</span>
-                    </div>
+                  <h2 className="text-lg leading-snug line-clamp-2 break-words group-hover:text-brand-light transition-colors">{post.title}</h2>
+                  <p className="text-sm text-text-muted leading-5 line-clamp-2 mb-2 break-words">{post.excerpt}</p>
+                  <div className="flex items-center gap-2 pt-3 mt-auto border-t border-[var(--line)] text-xs text-text-muted">
+                    <span className="font-medium truncate">{post.authorName}</span>
+                    <span className="ml-auto flex items-center gap-1"><Heart size={13}/> {post.likesCount ?? 0}</span>
+                    <span className="flex items-center gap-1"><MessageCircle size={13}/> {post.commentsCount ?? 0}</span>
                   </div>
                 </div>
               </Link>
