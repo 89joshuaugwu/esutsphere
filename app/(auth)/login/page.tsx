@@ -173,6 +173,8 @@ function SignInForm() {
         isOpen={show2faModal}
         onClose={() => {
           setShow2faModal(false);
+          setPendingCredentials(null);
+          setPendingGoogleUid(null);
           sessionStorage.removeItem("auth_in_progress");
         }}
         onVerified={handle2faVerified}

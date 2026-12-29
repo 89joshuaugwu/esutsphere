@@ -2218,3 +2218,12 @@ button.ws-row:hover {
   outline: 3px solid var(--violet);
   outline-offset: -4px;
 }
+
+.otp-content{display:grid;gap:14px;justify-items:center;text-align:center;font-size:15px;color:var(--copy);overflow-wrap:anywhere}
+.otp-content>svg{color:var(--violet)}
+.otp-content>*{min-width:0;max-width:100%}
+.otp-content strong{display:block;color:var(--ink);margin-top:5px}
+.otp-content input{width:100%;border-radius:16px;padding:10px 0 10px .33em;border:2px solid var(--hair);text-align:center;font:700 clamp(21px,6vw,30px) var(--font-geist),sans-serif;letter-spacing:.33em;background:var(--quiet);font-variant-numeric:tabular-nums}
+.otp-content input:focus-visible{outline:2px solid var(--violet);outline-offset:1px}
+.otp-content .ws-btn{width:100%;min-height:46px}
+.otp-content [role=alert]{color:var(--bad);font-weight:650}

@@ -78,7 +78,9 @@ async function profileRequest(username: string, available: boolean) {
 
 export async function getUserByUsername(username: string): Promise<MemberProfile | null> {
   const result = await profileRequest(username, false);
-  return result.ok ? result.json() : null;
+  if (result.status === 404) return null;
+  if (!result.ok) throw new Error("Member service unavailable");
+  return result.json();
 }
 
 export async function checkUsernameAvailable(username: string): Promise<boolean> {

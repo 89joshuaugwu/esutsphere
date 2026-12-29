@@ -39,6 +39,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const isLoggedIn = !!user;
   const [profile, setProfile] = useState<MemberProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [serviceError, setServiceError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [notFound, setNotFound] = useState(false);
   const [viewerImage, setViewerImage] = useState<string | null>(null);
 
@@ -54,13 +56,18 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const [dataLoading, setDataLoading] = useState(false);
 
   const viewerId = user?.uid;
+  const owner = user?.username === username ? user : null;
   useEffect(() => {
     if (!firebaseReady || !viewerId) return;
+    let ignore = false;
     async function fetchProfile() {
       setLoading(true);
       setNotFound(false);
+      setServiceError(false);
       try {
-        const fetched = await getUserByUsername(username);
+        // The member's own profile is already available through the authenticated listener.
+        const fetched: MemberProfile | null = owner || (await getUserByUsername(username));
+        if (ignore) return;
         if (!fetched) {
           setNotFound(true);
         } else {
@@ -76,6 +83,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
               getCountFromServer(uploadsQ),
             ]);
 
+            if (ignore) return;
             const feedsCount = feedsSnap.data().count;
             const postsCount = postsSnap.data().count;
             const uploadsCount = uploadsSnap.data().count;
@@ -94,7 +102,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             if (viewerId !== fetched.uid) return;
             import("@/lib/gamification").then(async ({ recalculateUserPointsAndBadges }) => {
               const updated = await recalculateUserPointsAndBadges(fetched.uid);
-              if (updated) {
+              if (updated && !ignore) {
                 setProfile((prev) =>
                   prev
                     ? {
@@ -111,13 +119,16 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           }
         }
       } catch {
-        setNotFound(true);
+        if (!ignore) setServiceError(true);
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     }
     if (username) fetchProfile();
-  }, [username, viewerId]);
+    return () => {
+      ignore = true;
+    };
+  }, [username, viewerId, owner, retry]);
 
   // Check follow and subscription status when profile loads
   useEffect(() => {
@@ -326,10 +337,21 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     );
   }
 
+  if (serviceError)
+    return (
+      <div className="ws-empty" role="alert">
+        <h1>Profile temporarily unavailable</h1>
+        <p>We couldn’t load this profile. Check your connection and try again.</p>
+        <button className="ws-btn" onClick={() => setRetry((n) => n + 1)}>
+          Try again
+        </button>
+      </div>
+    );
+
   // ── Profile not found ──
   if (notFound || !profile) {
     return (
-      <div className="-mx-4 md:-mx-6 lg:-mx-8 -mt-4 md:-mt-6 lg:-mt-8 min-h-[70vh] flex items-center justify-center">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center px-6" style={{ animation: "card-enter 0.4s both" }}>
           <div className="w-20 h-20 rounded-2xl bg-error/10 border border-error/20 flex items-center justify-center mx-auto mb-5">
             <UserX className="w-9 h-9 text-error" />

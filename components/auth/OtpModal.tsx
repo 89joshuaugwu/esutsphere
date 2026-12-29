@@ -1,263 +1,197 @@
 "use client";
 import { Sheet } from "@/components/ui/Workspace";
 import { accountFetch } from "@/lib/api-client";
-import { useState, useRef, useEffect, useCallback, useEffectEvent } from "react";
-import { RefreshCw, Loader2, AlertTriangle } from "lucide-react";
+import { useState, useRef, useEffect, useEffectEvent } from "react";
+import { MailCheck, MailWarning, Loader2 } from "lucide-react";
 
 interface OtpModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onVerified: () => void;
+  onVerified: () => void | Promise<void>;
   email: string;
-  purpose: "email_verification" | "password_reset" | "two_factor" | "link_password";
+  purpose: "email_verification" | "two_factor" | "link_password";
   displayName?: string;
   title?: string;
   description?: string;
 }
 
-const PURPOSE_DEFAULTS = {
-  email_verification: { title: "Verify Your Email", description: "We sent a 6-digit code to" },
-  password_reset: { title: "Enter Reset Code", description: "We sent a password reset code to" },
-  two_factor: { title: "Two-Factor Verification", description: "Enter the 6-digit code sent to" },
-  link_password: { title: "Verify Email Address", description: "Enter the code we sent to" },
-};
+export default function OtpModal(props: OtpModalProps) {
+  if (!props.isOpen) return null;
+  return <Challenge key={props.email + props.purpose} {...props} />;
+}
 
-export default function OtpModal({
-  isOpen,
-  onClose,
-  onVerified,
-  email,
-  purpose,
-  displayName,
-  title: customTitle,
-  description: customDesc,
-}: OtpModalProps) {
-  const defaults = PURPOSE_DEFAULTS[purpose];
-  const title = customTitle || defaults.title;
-  const description = customDesc || defaults.description;
-
-  const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
-  const [verifying, setVerifying] = useState(false);
-  const [sending, setSending] = useState(false);
+function Challenge({ title, onClose, onVerified, email, purpose, displayName, description }: OtpModalProps) {
+  const [code, setCode] = useState("");
+  const [sending, setSending] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [sent, setSent] = useState(0);
   const [error, setError] = useState("");
-  const [resendCount, setResendCount] = useState(0);
+  const [remaining, setRemaining] = useState(0);
   const [cooldown, setCooldown] = useState(0);
-  const [expiresIn, setExpiresIn] = useState(600); // 10 min in seconds
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const MAX_RESENDS = 3;
+  const field = useRef<HTMLInputElement>(null);
+  const expiry = useRef(0);
+  const cooldownEnd = useRef(0);
+  const current = useRef<AbortController | null>(null);
 
-  // Cooldown timer
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearInterval(t);
-  }, [cooldown]);
+    const refresh = () => {
+      setRemaining(Math.max(0, Math.ceil((expiry.current - Date.now()) / 1000)));
+      setCooldown(Math.max(0, Math.ceil((cooldownEnd.current - Date.now()) / 1000)));
+    };
+    const timer = window.setInterval(refresh, 1000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      current.current?.abort();
+    };
+  }, []);
 
-  // Expiry timer
-  useEffect(() => {
-    if (!isOpen || expiresIn <= 0) return;
-    const t = setInterval(() => setExpiresIn((e) => Math.max(0, e - 1)), 1000);
-    return () => clearInterval(t);
-  }, [isOpen, expiresIn]);
-
-  const handleSendOtp = useCallback(async () => {
-    if (resendCount >= MAX_RESENDS) return;
+  async function request(action: "send" | "verify", signal: AbortSignal) {
+    const send = purpose === "two_factor" ? fetch : accountFetch;
+    const resp = await send(action === "send" ? "/api/send-otp" : "/api/verify-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify({ purpose, email, ...(action === "send" ? { displayName } : { code }) }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || data?.success !== true || (action === "verify" && data?.verified !== true)) {
+      if (resp.status === 429) throw new Error("Too many attempts. Wait a few minutes before trying again.");
+      if (action === "verify" && resp.status === 400)
+        throw new Error("That code is incorrect or expired. Check your email or request a new code.");
+      throw new Error(
+        action === "send"
+          ? "We couldn’t send a code. Please try again."
+          : "We couldn’t verify your code. Please try again.",
+      );
+    }
+    return data;
+  }
+  async function deliver() {
+    if (current.current || sent >= 3 || cooldown > 0) return;
+    const controller = new AbortController();
+    current.current = controller;
     setSending(true);
+    setCode("");
     setError("");
+    expiry.current = 0;
+    setRemaining(0);
     try {
-      const res = await (purpose === "two_factor" ? fetch : accountFetch)("/api/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, purpose, displayName }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to send OTP");
-      setResendCount((c) => c + 1);
+      const data = await request("send", controller.signal);
+      if (controller.signal.aborted) return;
+      const now = Date.now();
+      const stamp = Date.parse(data.expiresAt);
+      expiry.current = Number.isFinite(stamp) ? stamp : now + 600000;
+      cooldownEnd.current = now + 60000;
+      setRemaining(Math.max(0, Math.ceil((expiry.current - now) / 1000)));
       setCooldown(60);
-      setExpiresIn(600);
-      setDigits(["", "", "", "", "", ""]);
-      inputRefs.current[0]?.focus();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to send OTP");
+      setSent((n) => n + 1);
+      requestAnimationFrame(() => field.current?.focus());
+    } catch (err) {
+      if (!controller.signal.aborted)
+        setError(
+          err instanceof Error && err.name === "Error"
+            ? err.message
+            : "We couldn’t send a code. Check your connection and retry.",
+        );
     } finally {
+      current.current = null;
       setSending(false);
     }
-  }, [email, purpose, displayName, resendCount]);
-
-  const sendInitial = useEffectEvent(() => {
-    void handleSendOtp();
+  }
+  const initial = useEffectEvent(() => {
+    void deliver();
   });
   useEffect(() => {
-    const resetOrSend = window.setTimeout(() => {
-      if (isOpen) sendInitial();
-      else {
-        setResendCount(0);
-        setDigits(["", "", "", "", "", ""]);
-        setError("");
-      }
-    }, 0);
-    return () => window.clearTimeout(resetOrSend);
-  }, [isOpen]);
+    const timer = window.setTimeout(() => initial(), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
-  const handleChange = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
-    const newDigits = [...digits];
-    newDigits[index] = value.slice(-1);
-    setDigits(newDigits);
-    setError("");
-
-    // Auto-advance
-    if (value && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
-
-    // Auto-submit when all filled
-    if (newDigits.every((d) => d) && newDigits.join("").length === 6) {
-      handleVerify(newDigits.join(""));
-    }
-  };
-
-  const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !digits[index] && index > 0) {
-      inputRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
+  async function verify(e: React.FormEvent) {
     e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (pasted.length === 6) {
-      const newDigits = pasted.split("");
-      setDigits(newDigits);
-      inputRefs.current[5]?.focus();
-      handleVerify(pasted);
-    }
-  };
-
-  const handleVerify = async (code: string) => {
-    setVerifying(true);
+    if (current.current || expiry.current <= Date.now() || code.length !== 6) return;
+    const controller = new AbortController();
+    current.current = controller;
     setError("");
+    setChecking(true);
     try {
-      const res = await (purpose === "two_factor" ? fetch : accountFetch)("/api/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code, purpose }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Verification failed");
-      onVerified();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Verification failed");
-      setDigits(["", "", "", "", "", ""]);
-      inputRefs.current[0]?.focus();
+      await request("verify", controller.signal);
+      if (!controller.signal.aborted) await onVerified();
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setError(
+        err instanceof Error && err.name === "Error" ? err.message : "Check your connection and retry.",
+      );
+      setCode("");
+      requestAnimationFrame(() => field.current?.focus());
     } finally {
-      setVerifying(false);
+      current.current = null;
+      setChecking(false);
     }
-  };
-
-  const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
-  const isExpired = expiresIn <= 0;
-  const canResend = resendCount < MAX_RESENDS && cooldown <= 0 && !sending;
-
-  if (!isOpen) return null;
-
+  }
+  const ready = remaining > 0 && !sending;
   return (
-    <Sheet label={title} compact close={onClose}>
-      <div className="otp-content">
-        <p className="text-[13px] text-text-secondary text-center mb-1">{description}</p>
-        <p className="text-[14px] font-semibold text-brand-light text-center mb-6">{email}</p>
-
-        {/* OTP Inputs */}
-        <div className="flex justify-center gap-2 md:gap-3 mb-5" onPaste={handlePaste}>
-          {digits.map((digit, i) => (
+    <Sheet compact label={title || "Verify your email"} close={onClose}>
+      <form className="otp-content" onSubmit={verify}>
+        {sending ? (
+          <Loader2 size={30} className="animate-spin" />
+        ) : ready ? (
+          <MailCheck size={32} />
+        ) : (
+          <MailWarning size={32} />
+        )}
+        <p role="status">
+          {sending
+            ? "Requesting a verification code for"
+            : ready
+              ? description || "Enter the six-digit code sent to"
+              : sent && !error
+                ? "The code has expired for"
+                : "Verify this email address"}
+          <strong>{email}</strong>
+        </p>
+        {ready && (
+          <>
             <input
-              key={i}
-              ref={(el) => {
-                inputRefs.current[i] = el;
-              }}
-              type="text"
+              ref={field}
               inputMode="numeric"
-              maxLength={1}
-              value={digit}
-              onChange={(e) => handleChange(i, e.target.value)}
-              onKeyDown={(e) => handleKeyDown(i, e)}
-              disabled={verifying || isExpired}
-              aria-label={`Code digit ${i + 1}`}
-              className="min-w-0 flex-1 max-w-[46px] h-[56px] text-center text-[24px] font-bold rounded-xl border-2 outline-none transition-all disabled:opacity-40"
-              style={{
-                background: digit ? "rgba(91,82,242,0.08)" : "rgba(255,255,255,0.03)",
-                borderColor: digit ? "rgba(91,82,242,0.4)" : "rgba(255,255,255,0.1)",
-                color: "var(--color-text-primary, #F8FAFC)",
-                caretColor: "#5B52F2",
+              autoComplete="one-time-code"
+              aria-label="Six-digit verification code"
+              placeholder="000000"
+              value={code}
+              maxLength={12}
+              readOnly={checking}
+              required
+              pattern="[0-9]{6}"
+              onChange={(e) => {
+                setCode(e.currentTarget.value.replace(/\D/g, "").slice(0, 6));
+                setError("");
               }}
             />
-          ))}
-        </div>
-
-        {/* Expiry Timer */}
-        <div className="flex items-center justify-center gap-2 mb-4">
-          {isExpired ? (
-            <span className="text-[12px] font-semibold text-error flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" /> Code expired
-            </span>
-          ) : (
-            <span className="text-[12px] text-text-muted">
-              Code expires in <span className="font-semibold text-warning">{formatTime(expiresIn)}</span>
-            </span>
-          )}
-        </div>
-
-        {/* Error Message */}
-        {error && (
-          <div
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-lg mb-4 text-[13px] font-medium"
-            style={{
-              background: "rgba(239,68,68,0.08)",
-              border: "1px solid rgba(239,68,68,0.2)",
-              color: "#EF4444",
-            }}
-          >
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            {error}
-          </div>
+            <p>
+              Code expires in {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+            </p>
+            <button type="submit" disabled={checking || code.length !== 6} className="ws-btn">
+              {checking ? "Verifying…" : "Verify code"}
+            </button>
+          </>
         )}
-
-        {/* Verifying State */}
-        {verifying && (
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <Loader2 className="w-4 h-4 text-brand-light animate-spin" />
-            <span className="text-[13px] text-text-secondary">Verifying...</span>
-          </div>
-        )}
-
-        {/* Resend Button */}
-        <div className="flex flex-col items-center gap-2 pt-2">
-          {resendCount < MAX_RESENDS ? (
+        {error && <p role="alert">{error}</p>}
+        {!sending &&
+          (sent < 3 ? (
             <button
-              onClick={handleSendOtp}
-              disabled={!canResend}
-              className="flex items-center gap-2 text-[13px] font-semibold transition-all disabled:opacity-40"
-              style={{ color: canResend ? "#0F9996" : "var(--color-text-disabled, #475569)" }}
+              type="button"
+              disabled={checking || cooldown > 0}
+              className="ws-btn soft"
+              onClick={deliver}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${sending ? "animate-spin" : ""}`} />
-              {cooldown > 0 ? `Resend in ${cooldown}s` : sending ? "Sending..." : "Resend Code"}
+              {cooldown ? `Resend in ${cooldown}s` : ready ? "Resend code" : "Send code"}
             </button>
           ) : (
-            <div className="text-center">
-              <p className="text-[12px] text-error font-medium mb-2">Maximum resend attempts reached</p>
-              <button
-                onClick={onClose}
-                className="text-[13px] font-semibold text-brand-light hover:underline"
-              >
-                Start over
-              </button>
-            </div>
-          )}
-          <p className="text-xs text-text-disabled">
-            {resendCount}/{MAX_RESENDS} resends used
-          </p>
-        </div>
-      </div>
+            <p>You’ve requested three codes. Use the latest code or try again later.</p>
+          ))}
+      </form>
     </Sheet>
   );
 }
