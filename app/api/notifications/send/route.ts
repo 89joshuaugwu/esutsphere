@@ -4,12 +4,8 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { notificationEmailTemplate, securityAlertTemplate, accountApprovedTemplate, accountRejectedTemplate } from "@/lib/email-templates";
-import nodemailer from "nodemailer";
+import { sendEmail } from "@/lib/server/mail";
 
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-});
 
 type NotificationType =
   | "new_login" | "new_device" | "account_approved" | "account_rejected"
@@ -362,14 +358,13 @@ async function sendEmailNotification(
     }
 
     for (const to of toEmails.filter(validEmail).slice(0,5)) {
-      await transporter.sendMail({
-        from: `"AcadeSphere" <${process.env.EMAIL_USER}>`,
+      await sendEmail({
         to,
         subject: emailContent.subject,
         html: emailContent.html,
       });
     }
-  } catch (err) {
-    console.error("Email notification failed:", err);
+  } catch {
+    console.error("Email notification failed.");
   }
 }

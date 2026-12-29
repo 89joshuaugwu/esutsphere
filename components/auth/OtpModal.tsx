@@ -58,6 +58,14 @@ function Challenge({ title, onClose, onVerified, email, purpose, displayName, de
     const data = await resp.json().catch(() => null);
     if (!resp.ok || data?.success !== true || (action === "verify" && data?.verified !== true)) {
       if (resp.status === 429) throw new Error("Too many attempts. Wait a few minutes before trying again.");
+      if (action === "send" && resp.status === 503) {
+        const ref = typeof data?.error === "string" ? data.error.match(/\(M0[12]\)$/)?.[0] : null;
+        throw new Error(
+          "Verification email is unavailable. Contact support for help signing in." + (ref ? " " + ref : ""),
+        );
+      }
+      if (action === "send" && [502, 504].includes(resp.status))
+        throw new Error("Email delivery failed. Please try again in a few minutes.");
       if (action === "verify" && resp.status === 400)
         throw new Error("That code is incorrect or expired. Check your email or request a new code.");
       throw new Error(
@@ -177,7 +185,19 @@ function Challenge({ title, onClose, onVerified, email, purpose, displayName, de
             </button>
           </>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role="alert">
+            {error}
+            {error.includes("Contact support") && (
+              <>
+                {" "}
+                <a className="underline" href="/contact">
+                  Get help
+                </a>
+              </>
+            )}
+          </p>
+        )}
         {!sending &&
           (sent < 3 ? (
             <button
