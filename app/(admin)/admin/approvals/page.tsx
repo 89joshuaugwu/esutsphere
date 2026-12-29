@@ -1,5 +1,6 @@
 "use client";
-import { SectionHead, Person, Sheet } from "@/components/ui/Workspace";
+import { LoadIssue } from "@/components/admin/Overview";
+import { Empty, SectionHead, Person, Sheet } from "@/components/ui/Workspace";
 import { useReviewFile } from "@/hooks/useReviewFile";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
@@ -29,12 +30,49 @@ export default function ApprovalsPage() {
   const reviewUrl = useReviewFile(documentModal);
   const [searchQuery, setSearchQuery] = useState("");
 
+  const [approve, setApprove] = useState<User | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [bulk, setBulk] = useState(false);
+  const [more, setMore] = useState(false);
+  const [cursor, setCursor] = useState<Awaited<ReturnType<typeof getAllPendingUsers>>["lastDoc"]>(null);
+  const loadNext = async () => {
+    if (more || !cursor) return;
+    setMore(true);
+    try {
+      const res = await getAllPendingUsers(cursor);
+      setPending((old) => [...old, ...res.users.filter((u) => !old.some((other) => other.uid === u.uid))]);
+      setCursor(res.users.length === 20 ? res.lastDoc : null);
+    } catch {
+      toast.error("Couldn’t load more applications. Try again.");
+    } finally {
+      setMore(false);
+    }
+  };
   useEffect(() => {
-    void getAllPendingUsers().then((res) => {
-      setPending(res.users);
-      setLoading(false);
-    });
-  }, []);
+    let active = true;
+    getAllPendingUsers()
+      .then((res) => {
+        if (active) {
+          setPending(res.users);
+          setCursor(res.users.length === 20 ? res.lastDoc : null);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [retry]);
+  useEffect(() => {
+    if (!loading && location.hash.startsWith("#application-")) {
+      const card = document.getElementById(location.hash.slice(1));
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "start" });
+    }
+  }, [loading]);
 
   const filtered = searchQuery
     ? pending.filter(
@@ -52,6 +90,11 @@ export default function ApprovalsPage() {
       await approveUser(u.uid, admin.uid, admin.displayName, admin.role as "super_admin");
       toast.success(`${u.displayName} approved successfully!`);
       setPending((prev) => prev.filter((p) => p.uid !== u.uid));
+      setSelected((old) => {
+        const next = new Set(old);
+        next.delete(u.uid);
+        return next;
+      });
     } catch {
       toast.error("Failed to approve user");
     } finally {
@@ -71,6 +114,11 @@ export default function ApprovalsPage() {
       await rejectUser(rejectModal.uid, reason, admin.uid, admin.displayName, admin.role as "super_admin");
       toast.success(`${rejectModal.displayName} rejected`);
       setPending((prev) => prev.filter((p) => p.uid !== rejectModal.uid));
+      setSelected((old) => {
+        const next = new Set(old);
+        next.delete(rejectModal.uid);
+        return next;
+      });
       setRejectModal(null);
       setRejectReason("");
       setCustomReason("");
@@ -84,7 +132,8 @@ export default function ApprovalsPage() {
   const handleBulkApprove = async () => {
     if (!admin || selected.size === 0) return;
     const toApprove = pending.filter((u) => selected.has(u.uid));
-    if (!toApprove.length || !confirm(`Approve ${toApprove.length} selected applications?`)) return;
+    if (!toApprove.length || processing) return;
+    setProcessing("bulk");
     const approved = new Set<string>();
     for (const u of toApprove) {
       try {
@@ -99,6 +148,8 @@ export default function ApprovalsPage() {
     if (approved.size !== toApprove.length) toast.error("Some applications could not be approved.");
     setPending((prev) => prev.filter((p) => !approved.has(p.uid)));
     setSelected(new Set());
+    setProcessing(null);
+    setBulk(false);
   };
 
   const toggleSelect = (uid: string) => {
@@ -118,6 +169,15 @@ export default function ApprovalsPage() {
     return `${days} days ago`;
   };
 
+  if (failed)
+    return (
+      <LoadIssue
+        retry={() => {
+          setFailed(false);
+          setRetry((n) => n + 1);
+        }}
+      />
+    );
   if (loading) {
     return (
       <div className="flex items-center justify-center py-32">
@@ -130,16 +190,20 @@ export default function ApprovalsPage() {
     <div style={{ animation: "card-enter 0.4s both" }}>
       <SectionHead
         title="Review applications"
-        description={`${pending.length} awaiting verification. Check each applicant’s details and document.`}
+        description={`${pending.length}${cursor ? "+" : ""} awaiting verification. Check each applicant’s details and document.`}
       />
       {/* Filters */}
       <div className="flex items-center gap-3 flex-wrap mb-5">
         <div className="relative flex-1 min-w-[200px] max-w-[360px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-disabled" />
           <input
-            type="text"
+            type="search"
+            aria-label="Search applications"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSelected(new Set());
+            }}
             placeholder="Search by name, matric, department..."
             className="w-full h-[38px] pl-9 pr-3 rounded-[9px] bg-white/[0.05] border border-[var(--line)] text-[13px] text-text-primary placeholder:text-text-disabled focus:border-brand/50 outline-hidden transition-all"
           />
@@ -147,7 +211,7 @@ export default function ApprovalsPage() {
         {selected.size > 0 && (
           <div className="flex gap-2 ml-auto">
             <button
-              onClick={handleBulkApprove}
+              onClick={() => setBulk(true)}
               className="h-[38px] px-4 rounded-[9px] text-[13px] font-semibold flex items-center gap-2 transition-all bg-success/15 border border-success/30 text-success hover:bg-success/[0.22]"
             >
               <Check className="w-4 h-4" /> Approve {selected.size}
@@ -164,25 +228,33 @@ export default function ApprovalsPage() {
 
       {/* Approval Cards */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="w-20 h-20 rounded-[20px] bg-white/[0.04] border border-[var(--line)] flex items-center justify-center text-4xl mb-5">
-            ✅
-          </div>
-          <h2 className="text-[18px] font-semibold text-text-primary mb-2">All caught up!</h2>
-          <p className="text-[14px] text-text-disabled max-w-[300px]">
-            No pending approvals right now. New registrations will appear here.
-          </p>
-        </div>
+        <Empty
+          icon={searchQuery ? Search : Check}
+          title={searchQuery ? "No matching applications" : "No applications waiting"}
+          hint={
+            searchQuery
+              ? "Try a different name or matric number."
+              : "New applications will appear here for review."
+          }
+        >
+          {searchQuery && (
+            <button className="ws-btn soft" onClick={() => setSearchQuery("")}>
+              Clear search
+            </button>
+          )}
+        </Empty>
       ) : (
         <div className="space-y-3">
           {filtered.map((u, i) => (
             <div
               key={u.uid}
+              id={"application-" + u.uid}
+              tabIndex={-1}
               className={`rounded-2xl p-5 transition-all ${selected.has(u.uid) ? "border-brand/[0.35] bg-brand/[0.04]" : "hover:border-[var(--line)]"}`}
               style={{
                 background: "var(--surface)",
                 border: `1px solid ${selected.has(u.uid) ? "rgba(91,82,242,0.35)" : "rgba(255,255,255,0.08)"}`,
-                animation: `card-enter 0.35s ${i * 40}ms both`,
+                animation: `card-enter 0.35s ${Math.min(i, 4) * 40}ms both`,
               }}
             >
               {/* Header Row */}
@@ -262,7 +334,7 @@ export default function ApprovalsPage() {
                   <X className="w-4 h-4" /> Reject
                 </button>
                 <button
-                  onClick={() => handleApprove(u)}
+                  onClick={() => setApprove(u)}
                   disabled={processing === u.uid}
                   className="flex-1 max-w-[180px] h-10 rounded-[10px] text-[14px] font-bold flex items-center justify-center gap-2 transition-all bg-success/[0.12] border border-success/30 text-success hover:bg-success/[0.22] hover:-translate-y-[1px] hover:shadow-[0_6px_18px_rgba(16,185,129,0.2)] disabled:opacity-50"
                 >
@@ -280,7 +352,70 @@ export default function ApprovalsPage() {
         </div>
       )}
 
-      {/* Rejection Modal */}
+      {cursor && (
+        <button className="ws-btn soft mx-auto mt-5" disabled={more} onClick={loadNext}>
+          {more ? "Loading…" : "Load more applications"}
+        </button>
+      )}
+      {bulk && (
+        <Sheet
+          label="Review selected applications"
+          compact
+          close={() => {
+            if (!processing) setBulk(false);
+          }}
+        >
+          <p>Confirm that you reviewed these {selected.size} applications.</p>
+          <ul className="my-4">
+            {pending
+              .filter((u) => selected.has(u.uid))
+              .map((u) => (
+                <li key={u.uid}>
+                  {u.displayName} · {u.staffId ? "Lecturer" : "Student"}
+                </li>
+              ))}
+          </ul>
+          <div className="flex gap-3 flex-wrap">
+            <button className="ws-btn soft" disabled={!!processing} onClick={() => setBulk(false)}>
+              Cancel
+            </button>
+            <button className="ws-btn" disabled={!!processing} onClick={handleBulkApprove}>
+              {processing ? "Approving…" : "Confirm approvals"}
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {approve && (
+        <Sheet
+          label="Approve application?"
+          compact
+          close={() => {
+            if (!processing) setApprove(null);
+          }}
+        >
+          <div className="space-y-5">
+            <p>
+              Give <strong>{approve.displayName}</strong> {approve.staffId ? "lecturer" : "student"} access to
+              AcadeSphere? Check the submitted details before you confirm.
+            </p>
+            <div className="flex gap-3 flex-wrap">
+              <button className="ws-btn soft" disabled={!!processing} onClick={() => setApprove(null)}>
+                Cancel
+              </button>
+              <button
+                className="ws-btn"
+                disabled={!!processing}
+                onClick={async () => {
+                  await handleApprove(approve);
+                  setApprove(null);
+                }}
+              >
+                {processing ? "Approving…" : "Confirm approval"}
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
       {rejectModal && (
         <Sheet label="Reject application" close={() => setRejectModal(null)} compact>
           {/* User Preview */}

@@ -115,6 +115,9 @@ try {
       await modal.waitFor({state:"hidden"});
     }
   }
+  // Importing PDF.js on the server used to break direct visits even for a missing document.
+  await go(page,"/library/reader-smoke-test");
+  await page.getByRole("heading",{name:"Resource unavailable"}).waitFor();
   for (const path of ["/admin","/class-admin","/dashboard","/notifications","/feed","/blog/write","/onboarding/step-1"]) {
     await go(page,path);
     await page.waitForURL("**/login");

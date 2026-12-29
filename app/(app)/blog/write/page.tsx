@@ -12,6 +12,9 @@ import Underline from "@tiptap/extension-underline";
 import TLink from "@tiptap/extension-link";
 import TextAlign from "@tiptap/extension-text-align";
 import {
+  ChevronDown,
+  SlidersHorizontal,
+  MoreHorizontal,
   Bold,
   Italic,
   Underline as UnderlineIcon,
@@ -62,6 +65,8 @@ function WriteBlogPageContent() {
   const router = useRouter();
   const { user } = useAuth();
   const [title, setTitle] = useState("");
+  const [allTools, setAllTools] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [category, setCategory] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
@@ -162,7 +167,7 @@ function WriteBlogPageContent() {
   const extensions = useMemo(
     () => [
       StarterKit.configure({ link: false, underline: false, heading: { levels: [1, 2, 3] } }),
-      Placeholder.configure({ placeholder: "Start writing your campus story..." }),
+      Placeholder.configure({ placeholder: "Write your story here…" }),
       Underline,
       TLink.configure({ openOnClick: false }),
       TextAlign.configure({
@@ -195,7 +200,7 @@ function WriteBlogPageContent() {
     },
   });
 
-  const wordCount = editor?.getText().trim().split(/\\s+/).filter(Boolean).length || 0;
+  const wordCount = editor?.getText().trim().split(/\s+/).filter(Boolean).length || 0;
   const readingTime = Math.max(1, Math.ceil(wordCount / 200));
 
   const searchParams = useSearchParams();
@@ -355,13 +360,24 @@ function WriteBlogPageContent() {
     }
   }
 
+  function revealOptions() {
+    setOptionsOpen(true);
+    requestAnimationFrame(() =>
+      document.getElementById("article-options")?.scrollIntoView({ block: "nearest" }),
+    );
+  }
   const handlePublish = async () => {
     if (user?.approvalStatus !== "approved") return toast.error("Account approval is required to publish.");
-    if (privacy === "custom" && !allowedLevels.length && !allowedDepartments.length)
+    if (privacy === "custom" && !allowedLevels.length && !allowedDepartments.length) {
+      revealOptions();
       return toast.error("Choose a department or level.");
+    }
     if (!title.trim()) return toast.error("Please add a title.");
     if (!editor || editor.isEmpty) return toast.error("Content cannot be empty.");
-    if (!category) return toast.error("Please select a category.");
+    if (!category) {
+      revealOptions();
+      return toast.error("Please select a category.");
+    }
     if (!user) return toast.error("You must be logged in.");
 
     const uid = user.uid;
@@ -545,123 +561,144 @@ function WriteBlogPageContent() {
         </button>
       )}
       <div className="ws-box editor-paper">
-        {/* Cover Image Upload */}
-        <div
-          role={!coverImage ? "button" : undefined}
-          tabIndex={coverImage ? undefined : 0}
-          onKeyDown={(e) => {
-            if (!coverImage && (e.key === "Enter" || e.key === " ")) {
-              e.preventDefault();
-              coverRef.current?.click();
-            }
-          }}
-          onClick={() => !coverImage && coverRef.current?.click()}
-          className={`w-full h-[150px] rounded-[14px] mb-6 flex flex-col items-center justify-center gap-2.5 cursor-pointer transition-all relative overflow-hidden ${
-            coverImage
-              ? "border-0"
-              : "bg-brand/[0.04] border-2 border-dashed border-[var(--line)] hover:border-brand/30 hover:bg-brand/[0.06]"
-          }`}
+        <button
+          className="writer-options"
+          aria-controls="article-options"
+          aria-expanded={optionsOpen}
+          onClick={() => setOptionsOpen(!optionsOpen)}
         >
-          <input
-            ref={coverRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleCoverUpload}
-          />
-          {coverImage ? (
-            <>
-              <img src={coverImage} alt="Cover" className="absolute inset-0 w-full h-full object-cover" />
-              <div className="absolute inset-0 bg-black/40 flex items-center justify-center gap-3 opacity-100 transition-opacity">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    coverRef.current?.click();
-                  }}
-                  className="h-9 px-4 rounded-lg bg-white/15 text-text-primary text-[13px] font-semibold transition-all hover:bg-white/25"
-                >
-                  Change
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCoverImage("");
-                    setCoverFile(null);
-                  }}
-                  className="h-9 px-4 rounded-lg bg-error/15 border border-error/30 text-error text-[13px] font-semibold hover:bg-error/25 transition-all"
-                >
-                  Remove
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <Upload className="w-6 h-6 text-text-disabled" />
-              <p className="text-sm text-text-disabled">
-                Choose a <span className="text-brand-light font-semibold">cover image</span>
-              </p>
-            </>
-          )}
-        </div>
-
-        {/* Post Meta Row: Category + Tags */}
-        <div className="flex items-center gap-3 mb-5 flex-wrap">
-          <select
-            className="category-choice"
-            aria-label="Article category"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
+          <SlidersHorizontal size={20} />
+          <span>
+            <strong>Article settings</strong>
+            <small>
+              {CATEGORIES.find((c) => c.id === category)?.label || "Cover, category and tags"} ·{" "}
+              {
+                { public: "Everyone", department: "Department", level: "Level", custom: "Custom audience" }[
+                  privacy
+                ]
+              }
+            </small>
+          </span>
+          <ChevronDown size={19} />
+        </button>
+        <div id="article-options" data-expanded={optionsOpen}>
+          {/* Cover Image Upload */}
+          <div
+            role={!coverImage ? "button" : undefined}
+            tabIndex={coverImage ? undefined : 0}
+            onKeyDown={(e) => {
+              if (!coverImage && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                coverRef.current?.click();
+              }
+            }}
+            onClick={() => !coverImage && coverRef.current?.click()}
+            className={`w-full h-[150px] rounded-[14px] mb-6 flex flex-col items-center justify-center gap-2.5 cursor-pointer transition-all relative overflow-hidden ${
+              coverImage
+                ? "border-0"
+                : "bg-brand/[0.04] border-2 border-dashed border-[var(--line)] hover:border-brand/30 hover:bg-brand/[0.06]"
+            }`}
           >
-            <option value="">Choose category</option>
-            {CATEGORIES.map((c) => (
-              <option value={c.id} key={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          {/* Tags */}
-          <div className="flex-1 min-w-[200px] flex items-center gap-1.5 flex-wrap bg-white/[0.04] border border-[var(--line)] rounded-lg px-3 min-h-[36px] focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(91,82,242,0.12)]">
-            {tags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex items-center gap-1 bg-brand/[0.12] border border-brand/25 rounded-full px-2 py-0.5 text-xs font-semibold text-brand-light"
-              >
-                #{tag}
-                <button
-                  aria-label={"Remove " + tag}
-                  onClick={() => setTags(tags.filter((t) => t !== tag))}
-                  className="text-brand/60 hover:text-brand-light transition-colors"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
             <input
-              type="text"
-              placeholder={tags.length === 0 ? "Add tags (press Enter)" : ""}
-              aria-label="Article tag"
-              value={tagInput}
-              onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={handleTagAdd}
-              className="flex-1 min-w-[80px] bg-transparent border-none outline-hidden text-[13px] text-text-secondary placeholder:text-text-disabled py-1"
+              ref={coverRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleCoverUpload}
+            />
+            {coverImage ? (
+              <>
+                <img src={coverImage} alt="Cover" className="absolute inset-0 w-full h-full object-cover" />
+                <div className="absolute inset-0 bg-black/40 flex items-center justify-center gap-3 opacity-100 transition-opacity">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      coverRef.current?.click();
+                    }}
+                    className="h-9 px-4 rounded-lg bg-white/15 text-text-primary text-[13px] font-semibold transition-all hover:bg-white/25"
+                  >
+                    Change
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCoverImage("");
+                      setCoverFile(null);
+                    }}
+                    className="h-9 px-4 rounded-lg bg-error/15 border border-error/30 text-error text-[13px] font-semibold hover:bg-error/25 transition-all"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <Upload className="w-6 h-6 text-text-disabled" />
+                <p className="text-sm text-text-disabled">
+                  Choose a <span className="text-brand-light font-semibold">cover image</span>
+                </p>
+              </>
+            )}
+          </div>
+
+          {/* Post Meta Row: Category + Tags */}
+          <div className="flex items-center gap-3 mb-5 flex-wrap">
+            <select
+              className="category-choice"
+              aria-label="Article category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">Choose category</option>
+              {CATEGORIES.map((c) => (
+                <option value={c.id} key={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            {/* Tags */}
+            <div className="flex-1 min-w-[200px] flex items-center gap-1.5 flex-wrap bg-white/[0.04] border border-[var(--line)] rounded-lg px-3 min-h-[36px] focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(91,82,242,0.12)]">
+              {tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 bg-brand/[0.12] border border-brand/25 rounded-full px-2 py-0.5 text-xs font-semibold text-brand-light"
+                >
+                  #{tag}
+                  <button
+                    aria-label={"Remove " + tag}
+                    onClick={() => setTags(tags.filter((t) => t !== tag))}
+                    className="text-brand/60 hover:text-brand-light transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+              <input
+                type="text"
+                placeholder={tags.length === 0 ? "Add tags (press Enter)" : ""}
+                aria-label="Article tag"
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={handleTagAdd}
+                className="flex-1 min-w-[80px] bg-transparent border-none outline-hidden text-[13px] text-text-secondary placeholder:text-text-disabled py-1"
+              />
+            </div>
+          </div>
+
+          {/* Privacy Configuration */}
+          <div className="mb-6 bg-white/[0.02] border border-[var(--line)] rounded-xl p-4">
+            <PrivacySelector
+              privacy={privacy}
+              onChangePrivacy={setPrivacy}
+              allowedDepartments={allowedDepartments}
+              onChangeAllowedDepartments={setAllowedDepartments}
+              allowedLevels={allowedLevels}
+              onChangeAllowedLevels={setAllowedLevels}
+              userDept={user?.department}
+              userLevel={user?.currentLevel}
             />
           </div>
         </div>
-
-        {/* Privacy Configuration */}
-        <div className="mb-6 bg-white/[0.02] border border-[var(--line)] rounded-xl p-4">
-          <PrivacySelector
-            privacy={privacy}
-            onChangePrivacy={setPrivacy}
-            allowedDepartments={allowedDepartments}
-            onChangeAllowedDepartments={setAllowedDepartments}
-            allowedLevels={allowedLevels}
-            onChangeAllowedLevels={setAllowedLevels}
-            userDept={user?.department}
-            userLevel={user?.currentLevel}
-          />
-        </div>
-
         {/* Title */}
         <textarea
           ref={titleRef}
@@ -677,9 +714,10 @@ function WriteBlogPageContent() {
         <div className="h-px bg-white/[0.07] mb-0" />
 
         {/* TipTap Toolbar — Sticky */}
-        <div className="writer-tools">
+        <div className="writer-tools" data-expanded={allTools} role="group" aria-label="Formatting">
           <div className="flex items-center gap-0.5 flex-wrap">
             <button
+              data-primary=""
               title="Bold"
               onClick={() => editor?.chain().focus().toggleBold().run()}
               className={toolbarBtn(editor?.isActive("bold") ?? false)}
@@ -687,6 +725,7 @@ function WriteBlogPageContent() {
               <Bold className="w-[14px] h-[14px]" />
             </button>
             <button
+              data-primary=""
               title="Italic"
               onClick={() => editor?.chain().focus().toggleItalic().run()}
               className={toolbarBtn(editor?.isActive("italic") ?? false)}
@@ -725,6 +764,7 @@ function WriteBlogPageContent() {
               <Heading1 className="w-[14px] h-[14px]" />
             </button>
             <button
+              data-primary=""
               title="Heading 2"
               onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
               className={toolbarBtn(editor?.isActive("heading", { level: 2 }) ?? false)}
@@ -742,14 +782,15 @@ function WriteBlogPageContent() {
             <div className="w-px h-[22px] bg-white/[0.08] mx-1 shrink-0" />
 
             <button
-              title="List"
+              data-primary=""
+              title="Bullet list"
               onClick={() => editor?.chain().focus().toggleBulletList().run()}
               className={toolbarBtn(editor?.isActive("bulletList") ?? false)}
             >
               <List className="w-[14px] h-[14px]" />
             </button>
             <button
-              title="ListOrdered"
+              title="Numbered list"
               onClick={() => editor?.chain().focus().toggleOrderedList().run()}
               className={toolbarBtn(editor?.isActive("orderedList") ?? false)}
             >
@@ -766,7 +807,7 @@ function WriteBlogPageContent() {
               <Quote className="w-[14px] h-[14px]" />
             </button>
             <button
-              title="Minus"
+              title="Horizontal rule"
               onClick={() => editor?.chain().focus().setHorizontalRule().run()}
               className={toolbarBtn(false)}
             >
@@ -862,6 +903,16 @@ function WriteBlogPageContent() {
             >
               <Redo2 className="w-[14px] h-[14px]" />
             </button>
+            <button
+              className="writer-more"
+              data-primary=""
+              type="button"
+              aria-expanded={allTools}
+              aria-label={allTools ? "Fewer formatting tools" : "More formatting tools"}
+              onClick={() => setAllTools(!allTools)}
+            >
+              <MoreHorizontal size={20} />
+            </button>
           </div>
         </div>
 
@@ -874,7 +925,7 @@ function WriteBlogPageContent() {
               className="absolute z-[250] w-[240px] bg-bg-surface-2 border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[160px] overflow-y-auto"
               style={{
                 top: `${mentionPos.top}px`,
-                left: `${mentionPos.left}px`,
+                left: `clamp(0px, ${mentionPos.left}px, max(0px, 100% - 240px))`,
               }}
             >
               {mentionResults.map((u) => (

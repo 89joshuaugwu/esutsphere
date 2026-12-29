@@ -11,65 +11,49 @@ import type { User, AdminAction } from '@/types';
 // ─── ADMIN STATS ─────────────────────────────────────────────────
 
 export async function getAdminStats() {
-  try {
-    const [usersSnap, pendingSnap, docsSnap, postsSnap, reportsSnap] = await Promise.all([
-      getCountFromServer(collection(db, 'users')),
-      getCountFromServer(query(collection(db, 'users'), where('approvalStatus', '==', 'pending'))),
-      getCountFromServer(query(collection(db, 'documents'), where('isApproved', '==', true))),
-      getCountFromServer(query(collection(db, 'posts'), where('isPublished', '==', true))),
-      getCountFromServer(query(collection(db, 'reports'), where('status', '==', 'pending'))),
-    ]);
-    return {
-      totalUsers: usersSnap.data().count,
-      pendingApprovals: pendingSnap.data().count,
-      totalDocuments: docsSnap.data().count,
-      totalPosts: postsSnap.data().count,
-      pendingReports: reportsSnap.data().count,
-    };
-  } catch (error) {
-    console.error('Error fetching admin stats:', error);
-    return { totalUsers: 0, pendingApprovals: 0, totalDocuments: 0, totalPosts: 0, pendingReports: 0 };
-  }
+  const [usersSnap, pendingSnap, docsSnap, postsSnap, reportsSnap] = await Promise.all([
+    getCountFromServer(collection(db, 'users')),
+    getCountFromServer(query(collection(db, 'users'), where('approvalStatus', '==', 'pending'))),
+    getCountFromServer(query(collection(db, 'documents'), where('isApproved', '==', true))),
+    getCountFromServer(query(collection(db, 'posts'), where('isPublished', '==', true))),
+    getCountFromServer(query(collection(db, 'reports'), where('status', '==', 'pending'))),
+  ]);
+  return {
+    totalUsers: usersSnap.data().count,
+    pendingApprovals: pendingSnap.data().count,
+    totalDocuments: docsSnap.data().count,
+    totalPosts: postsSnap.data().count,
+    pendingReports: reportsSnap.data().count,
+  };
 }
 
 // ─── PENDING USERS ───────────────────────────────────────────────
 
 export async function getAllPendingUsers(lastDoc?: DocumentSnapshot) {
-  try {
-    const constraints: QueryConstraint[] = [
-      where('approvalStatus', '==', 'pending'),
-      orderBy('createdAt', 'asc'),
-      limit(20),
-    ];
-    if (lastDoc) constraints.push(startAfter(lastDoc));
-    const snap = await getDocs(query(collection(db, 'users'), ...constraints));
-    return {
-      users: snap.docs.map(d => ({ uid: d.id, ...d.data() } as User)),
-      lastDoc: snap.docs.at(-1) || null,
-    };
-  } catch (error) {
-    console.error('Error fetching pending users:', error);
-    return { users: [], lastDoc: null };
-  }
+  const constraints: QueryConstraint[] = [
+    where('approvalStatus', '==', 'pending'),
+    orderBy('createdAt', 'asc'),
+    limit(20),
+  ];
+  if (lastDoc) constraints.push(startAfter(lastDoc));
+  const snap = await getDocs(query(collection(db, 'users'), ...constraints));
+  return {
+    users: snap.docs.map(d => ({ uid: d.id, ...d.data() } as User)),
+    lastDoc: snap.docs.at(-1) || null,
+  };
 }
 
 // Class admin scoped
 export async function getClassAdminPending(dept: string, level: string) {
-  try {
-    const q = query(
-      collection(db, 'users'),
-      where('approvalStatus', '==', 'pending'),
-      where('department', '==', dept),
-      where('currentLevel', '==', level),
-      orderBy('createdAt', 'asc'),
-      limit(50),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map(d => ({ uid: d.id, ...d.data() } as User));
-  } catch (error) {
-    console.error('Error fetching class admin pending:', error);
-    return [];
-  }
+  const q = query(
+    collection(db, 'users'),
+    where('approvalStatus', '==', 'pending'),
+    where('department', '==', dept),
+    where('currentLevel', '==', level),
+    orderBy('createdAt', 'asc'),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map(d => ({ uid: d.id, ...d.data() } as User)).filter(u => !u.staffId);
 }
 
 // ─── ALL USERS (ADMIN TABLE) ────────────────────────────────────
@@ -81,41 +65,30 @@ export async function getAdminUsers(filters: {
   search?: string;
   lastDoc?: DocumentSnapshot;
 }) {
-  try {
-    const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc'), limit(25)];
-    if (filters.role) constraints.push(where('role', '==', filters.role));
-    if (filters.status) constraints.push(where('approvalStatus', '==', filters.status));
-    if (filters.dept) constraints.push(where('department', '==', filters.dept));
-    if (filters.lastDoc) constraints.push(startAfter(filters.lastDoc));
-    const snap = await getDocs(query(collection(db, 'users'), ...constraints));
-    return {
-      users: snap.docs.map(d => ({ uid: d.id, ...d.data() } as User)),
-      lastDoc: snap.docs.at(-1) || null,
-    };
-  } catch (error) {
-    console.error('Error fetching admin users:', error);
-    return { users: [], lastDoc: null };
-  }
+  const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc'), limit(25)];
+  if (filters.role) constraints.push(where('role', '==', filters.role));
+  if (filters.status) constraints.push(where('approvalStatus', '==', filters.status));
+  if (filters.dept) constraints.push(where('department', '==', filters.dept));
+  if (filters.lastDoc) constraints.push(startAfter(filters.lastDoc));
+  const snap = await getDocs(query(collection(db, 'users'), ...constraints));
+  return {
+    users: snap.docs.map(d => ({ uid: d.id, ...d.data() } as User)),
+    lastDoc: snap.docs.at(-1) || null,
+  };
 }
 
 // ─── CLASS MEMBERS ──────────────────────────────────────────────
 
 export async function getClassMembers(dept: string, level: string) {
-  try {
-    const q = query(
-      collection(db, 'users'),
-      where('department', '==', dept),
-      where('currentLevel', '==', level),
-      where('approvalStatus', '==', 'approved'),
-      orderBy('displayName', 'asc'),
-      limit(200),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map(d => ({ uid: d.id, ...d.data() } as User));
-  } catch (error) {
-    console.error('Error fetching class members:', error);
-    return [];
-  }
+  const q = query(
+    collection(db, 'users'),
+    where('department', '==', dept),
+    where('currentLevel', '==', level),
+    where('approvalStatus', '==', 'approved'),
+    orderBy('displayName', 'asc'),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map(d => ({ uid: d.id, ...d.data() } as User));
 }
 
 // ─── APPROVE USER ───────────────────────────────────────────────
@@ -302,14 +275,9 @@ export async function logAdminAction(log: {
 }
 
 export async function getRecentAdminLogs(count = 20) {
-  try {
-    const q = query(collection(db, 'admin_logs'), orderBy('timestamp', 'desc'), limit(count));
-    const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  } catch (error) {
-    console.error('Error fetching admin logs:', error);
-    return [];
-  }
+  const q = query(collection(db, 'admin_logs'), orderBy('timestamp', 'desc'), limit(count));
+  const snap = await getDocs(q);
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
 // ─── GET CONTENT FOR ADMIN TABLE ────────────────────────────────

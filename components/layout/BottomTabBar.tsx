@@ -2,11 +2,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { sections } from "./Sidebar";
+import { LayoutDashboard } from "lucide-react";
+
+const phoneSections = [
+  ...sections.filter((s) => s.href !== "/notifications"),
+  { href: "/dashboard", label: "Me", icon: LayoutDashboard },
+];
 export default function BottomTabBar() {
   const path = usePathname();
   return (
     <nav className="ws-bottom" aria-label="Campus navigation">
-      {sections.map(({ href, label, icon: Icon }) => (
+      {phoneSections.map(({ href, label, icon: Icon }) => (
         <Link
           href={href}
           key={href}

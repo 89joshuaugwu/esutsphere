@@ -1,5 +1,6 @@
 "use client";
-import { SectionHead, Person, Sheet } from "@/components/ui/Workspace";
+import { LoadIssue } from "@/components/admin/Overview";
+import { Empty, SectionHead, Person, Sheet } from "@/components/ui/Workspace";
 import { useReviewFile } from "@/hooks/useReviewFile";
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -32,19 +33,33 @@ export default function ClassAdminApprovalsPage() {
   const dept = admin?.classAdminDept || "";
   const level = admin?.classAdminLevel || "";
 
+  const [approve, setApprove] = useState<User | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!dept || !level) return;
     let active = true;
-    void getClassAdminPending(dept, level).then((list) => {
-      if (active) {
-        setPending(list);
-        setLoading(false);
-      }
-    });
+    if (!dept || !level) return;
+    getClassAdminPending(dept, level)
+      .then((list) => {
+        if (active) {
+          setPending(list);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
     return () => {
       active = false;
     };
-  }, [dept, level]);
+  }, [dept, level, retry]);
+  useEffect(() => {
+    if (!loading && location.hash.startsWith("#application-")) {
+      const card = document.getElementById(location.hash.slice(1));
+      card?.focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "start" });
+    }
+  }, [loading]);
 
   const filtered = searchQuery
     ? pending.filter(
@@ -99,6 +114,23 @@ export default function ClassAdminApprovalsPage() {
     return `${days} days ago`;
   };
 
+  if (!dept || !level)
+    return (
+      <Empty
+        title="Class assignment needed"
+        icon={Clock}
+        hint="Ask an administrator to assign your department and level."
+      />
+    );
+  if (failed)
+    return (
+      <LoadIssue
+        retry={() => {
+          setFailed(false);
+          setRetry((n) => n + 1);
+        }}
+      />
+    );
   if (loading) {
     return (
       <div className="flex items-center justify-center py-32">
@@ -121,7 +153,8 @@ export default function ClassAdminApprovalsPage() {
       <div className="relative max-w-[360px] mb-5">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-disabled" />
         <input
-          type="text"
+          type="search"
+          aria-label="Search applications"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by name or matric..."
@@ -131,25 +164,33 @@ export default function ClassAdminApprovalsPage() {
 
       {/* Cards */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="w-20 h-20 rounded-[20px] bg-white/[0.04] border border-[var(--line)] flex items-center justify-center text-4xl mb-5">
-            ✅
-          </div>
-          <h2 className="text-[18px] font-semibold text-text-primary mb-2">All caught up!</h2>
-          <p className="text-[14px] text-text-disabled max-w-[300px]">
-            No pending approvals for {dept} · {level}.
-          </p>
-        </div>
+        <Empty
+          icon={searchQuery ? Search : Check}
+          title={searchQuery ? "No matching applications" : "No applications waiting"}
+          hint={
+            searchQuery
+              ? "Try a different name or matric number."
+              : "New applications will appear here for review."
+          }
+        >
+          {searchQuery && (
+            <button className="ws-btn soft" onClick={() => setSearchQuery("")}>
+              Clear search
+            </button>
+          )}
+        </Empty>
       ) : (
         <div className="space-y-3">
           {filtered.map((u, i) => (
             <div
               key={u.uid}
+              id={"application-" + u.uid}
+              tabIndex={-1}
               className="ws-box p-5 transition-all hover:border-[var(--line)]"
               style={{
                 background: "var(--surface)",
                 border: "1px solid var(--line)",
-                animation: `card-enter 0.35s ${i * 40}ms both`,
+                animation: `card-enter 0.35s ${Math.min(i, 4) * 40}ms both`,
               }}
             >
               <div className="review-person">
@@ -217,7 +258,7 @@ export default function ClassAdminApprovalsPage() {
                   <X className="w-4 h-4" /> Reject
                 </button>
                 <button
-                  onClick={() => handleApprove(u)}
+                  onClick={() => setApprove(u)}
                   disabled={processing === u.uid}
                   className="flex-1 max-w-[180px] h-10 rounded-[10px] text-[14px] font-bold flex items-center justify-center gap-2 transition-all bg-success/[0.12] border border-success/30 text-success hover:bg-success/[0.22] hover:-translate-y-[1px] disabled:opacity-50"
                 >
@@ -231,7 +272,7 @@ export default function ClassAdminApprovalsPage() {
                 </button>
               </div>
               <p className="text-xs text-text-disabled text-center mt-2">
-                The student will be notified by email
+                Students can check their status when they sign in.
               </p>
             </div>
           ))}
@@ -239,6 +280,37 @@ export default function ClassAdminApprovalsPage() {
       )}
 
       {/* Rejection Modal */}
+      {approve && (
+        <Sheet
+          label="Approve application?"
+          compact
+          close={() => {
+            if (!processing) setApprove(null);
+          }}
+        >
+          <div className="space-y-5">
+            <p>
+              Give <strong>{approve.displayName}</strong> {approve.staffId ? "lecturer" : "student"} access to
+              AcadeSphere? Check the submitted details before you confirm.
+            </p>
+            <div className="flex gap-3 flex-wrap">
+              <button className="ws-btn soft" disabled={!!processing} onClick={() => setApprove(null)}>
+                Cancel
+              </button>
+              <button
+                className="ws-btn"
+                disabled={!!processing}
+                onClick={async () => {
+                  await handleApprove(approve);
+                  setApprove(null);
+                }}
+              >
+                {processing ? "Approving…" : "Confirm approval"}
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
       {rejectModal && (
         <Sheet label="Reject application" close={() => setRejectModal(null)} compact>
           <div

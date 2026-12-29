@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, use, useEffect, useRef } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import dynamic from "next/dynamic";
 import { ZoomIn, ZoomOut, Download, ArrowLeft, RotateCcw, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { Empty } from "@/components/ui/Workspace";
@@ -10,13 +10,10 @@ import { db, firebaseReady } from "@/lib/firebase";
 import type { Document as LibraryDocument } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 
-/**
- * Note: CSS imports for AnnotationLayer and TextLayer removed
- * because they are not used and caused Vercel build errors.
- */
-
-// Worker configuration using a reliable CDN
-pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+const PdfPage = dynamic(() => import("@/components/library/PdfPage"), {
+  ssr: false,
+  loading: () => <p role="status">Opening PDF…</p>,
+});
 
 export default function DocumentPreviewPage({ params }: { params: Promise<{ docId: string }> }) {
   const [current, setCurrent] = useState(1);
@@ -108,15 +105,15 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
       </div>
     );
   const file = document.fileUrl;
-  const pdf = document.fileType === "pdf" || /\\.pdf($|[?#])/i.test(file);
+  const pdf = document.fileType === "pdf" || /\.pdf($|[?#])/i.test(file);
   const pictures = (
     document.isMultiImage
       ? document.fileUrls || []
-      : document.fileType === "image" || /\\.(jpe?g|gif|png|webp)($|[?#])/i.test(file)
+      : document.fileType === "image" || /\.(jpe?g|gif|png|webp)($|[?#])/i.test(file)
         ? [file]
         : []
   ).filter((url) => url.startsWith("https://"));
-  const office = ["docx", "pptx"].includes(document.fileType) || /\\.(docx?|pptx?)($|[?#])/i.test(file);
+  const office = ["docx", "pptx"].includes(document.fileType) || /\.(docx?|pptx?)($|[?#])/i.test(file);
   const total = pdf ? numPages || 1 : Math.max(1, pictures.length);
   const source = pictures[current - 1] || file;
   function turn(n: number) {
@@ -198,20 +195,13 @@ export default function DocumentPreviewPage({ params }: { params: Promise<{ docI
         )}
         <div className="reader-scroll" ref={viewer} tabIndex={0} role="region" aria-label="Document pages">
           {pdf ? (
-            <Document
+            <PdfPage
               file={file}
-              onLoadSuccess={onDocumentLoadSuccess}
-              loading="Opening PDF…"
-              error="Preview unavailable. Use Download to open the file."
-            >
-              <Page
-                pageNumber={current}
-                width={width}
-                scale={scale}
-                renderTextLayer={false}
-                renderAnnotationLayer={false}
-              />
-            </Document>
+              current={current}
+              width={width}
+              scale={scale}
+              onLoad={onDocumentLoadSuccess}
+            />
           ) : pictures.length ? (
             <img src={source} alt={document.title + " · page " + current} style={{ width: width * scale }} />
           ) : document.fileType === "audio" ? (

@@ -11,7 +11,7 @@ import Sidebar from "@/components/layout/Sidebar";
 import BottomTabBar from "@/components/layout/BottomTabBar";
 import LandingNav from "@/components/landing/LandingNav";
 import { useAuth } from "@/hooks/useAuth";
-import { Megaphone, ShieldAlert, Download, Wifi, WifiOff } from "lucide-react";
+import { ArrowUpRight, X, Megaphone, ShieldAlert, Download, Wifi, WifiOff } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -148,6 +148,8 @@ function PWAInstallBanner() {
 }
 
 function GlobalAnnouncementBanner() {
+  const path = usePathname();
+  const [preview, setPreview] = useState(false);
   const [settings, setSettings] = useState<{
     announcement?: string;
     advertImage?: string;
@@ -191,16 +193,31 @@ function GlobalAnnouncementBanner() {
           </div>
         </div>
       )}
-      {image && showAdvert && !hidden && (
-        <Sheet label="Campus promotion" close={dismiss}>
-          {advertLink?.startsWith("https://") ? (
-            <a href={advertLink} target="_blank" rel="noreferrer">
+      {path === "/feed" && image && showAdvert && !hidden && (
+        <aside className="campus-promotion" aria-label="Campus promotion">
+          <button onClick={() => setPreview(true)}>
+            {image}
+            <span>
+              Campus promotion
+              <strong>
+                View details <ArrowUpRight size={16} />
+              </strong>
+            </span>
+          </button>
+          <button type="button" aria-label="Dismiss promotion" className="ws-circle" onClick={dismiss}>
+            <X size={19} />
+          </button>
+          {preview && (
+            <Sheet label="Campus promotion" close={() => setPreview(false)}>
               {image}
-            </a>
-          ) : (
-            image
+              {advertLink?.startsWith("https://") && (
+                <a className="ws-btn mt-4" href={advertLink} target="_blank" rel="noopener noreferrer">
+                  Visit website <ArrowUpRight size={17} />
+                </a>
+              )}
+            </Sheet>
           )}
-        </Sheet>
+        </aside>
       )}
     </>
   );

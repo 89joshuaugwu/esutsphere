@@ -23,6 +23,7 @@ Open [localhost:3000](http://localhost:3000). You can review the design, search 
 npm run lint
 npx tsc --noEmit
 npm audit
+npm run check:server
 npm run build
 npx playwright install chromium
 npm run smoke

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -18,25 +18,17 @@ import { ThemeButton } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 import Logo from "@/components/ui/Logo";
-import { Person } from "@/components/ui/Workspace";
+import { Person, Sheet } from "@/components/ui/Workspace";
 
 export default function TopNav() {
   const [open, setOpen] = useState(false);
-  const area = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const { user, signOut } = useAuth();
   const unread = useUnreadNotifications();
   const router = useRouter();
   const path = usePathname();
   useEffect(() => {
-    function outside(e: PointerEvent) {
-      if (!area.current?.contains(e.target as Node)) setOpen(false);
-    }
     function key(e: KeyboardEvent) {
-      if (e.key === "Escape" && open) {
-        setOpen(false);
-        trigger.current?.focus();
-      }
+      if (open) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         const search = document.getElementById("campus-query");
@@ -44,10 +36,8 @@ export default function TopNav() {
         else router.push("/search");
       }
     }
-    document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", key);
     return () => {
-      document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", key);
     };
   }, [open, router]);
@@ -86,34 +76,32 @@ export default function TopNav() {
         <ThemeButton />
         <Link
           className="ws-circle ws-alert"
+          aria-current={path === "/notifications" ? "page" : undefined}
           href="/notifications"
           aria-label={`Notifications, ${unread} unread`}
         >
           <Bell size={20} />
           {unread > 0 && <sup>{unread > 99 ? "99+" : unread}</sup>}
         </Link>
-        <div
-          className="relative"
-          ref={area}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-          }}
+        <button
+          className="account-key"
+          aria-label="Account menu"
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(!open)}
         >
-          <button
-            className="account-key"
-            aria-label="Account menu"
-            aria-expanded={open}
-            ref={trigger}
-            onClick={() => setOpen(!open)}
-          >
-            <Person name={user.displayName || user.username} src={user.profilePicture} size={35} />
-            <ChevronDown size={15} />
-          </button>
-          {open && (
-            <nav className="account-card" aria-label="Account" onClick={() => setOpen(false)}>
-              <div>
-                <strong>{user.displayName}</strong>
-                <p>@{user.username}</p>
+          <Person name={user.displayName || user.username} src={user.profilePicture} size={35} />
+          <ChevronDown size={15} />
+        </button>
+        {open && (
+          <Sheet label="My account" compact close={() => setOpen(false)}>
+            <nav className="account-links" aria-label="Account" onClick={() => setOpen(false)}>
+              <div className="account-identity">
+                <Person name={user.displayName || user.username} src={user.profilePicture} size={48} />
+                <div>
+                  <strong>{user.displayName || user.username}</strong>
+                  <p>@{user.username}</p>
+                </div>
               </div>
               <Link href={`/profile/${user.username}`}>
                 <UserRound /> My profile
@@ -149,8 +137,8 @@ export default function TopNav() {
                 Sign out
               </button>
             </nav>
-          )}
-        </div>
+          </Sheet>
+        )}
       </div>
     </header>
   );

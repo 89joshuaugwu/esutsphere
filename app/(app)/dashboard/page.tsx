@@ -1,5 +1,5 @@
 "use client";
-import { Sheet } from "@/components/ui/Workspace";
+import { Sheet, SectionHead, Person } from "@/components/ui/Workspace";
 import { isContentVisible } from "@/lib/privacy";
 import { Award, BookOpen, ChevronRight } from "lucide-react";
 import UploadModal from "@/components/library/UploadModal";
@@ -395,58 +395,109 @@ export default function DashboardPage() {
 
   const dashTabs: { id: DashTab; label: string; icon: React.ElementType }[] = [
     { id: "overview", label: "Overview", icon: BarChart3 },
-    { id: "uploads", label: "My Uploads", icon: Upload },
+    { id: "uploads", label: "Uploads", icon: Upload },
     { id: "bookmarks", label: "Bookmarks", icon: Bookmark },
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
-  const avatarUrl =
-    user?.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || "anon"}`;
+  const [removePhoto, setRemovePhoto] = useState<"profilePicture" | "coverPhoto" | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const removeSelected = async () => {
+    if (!user || !removePhoto || removing) return;
+    setRemoving(true);
+    try {
+      await updateDoc(doc(db, "users", user.uid), { [removePhoto]: "" });
+      await refreshUser();
+      setRemovePhoto(null);
+      toast.success("Photo removed.");
+    } catch {
+      toast.error("Couldn’t remove your photo. Please try again.");
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   return (
     <>
+      {removePhoto && (
+        <Sheet
+          label={removePhoto === "profilePicture" ? "Remove profile photo?" : "Remove cover photo?"}
+          compact
+          close={() => {
+            if (!removing) setRemovePhoto(null);
+          }}
+        >
+          <p>You can upload a new photo at any time.</p>
+          <div className="flex flex-wrap gap-3 mt-5">
+            <button className="ws-btn soft" disabled={removing} onClick={() => setRemovePhoto(null)}>
+              Cancel
+            </button>
+            <button className="ws-btn danger" disabled={removing} onClick={removeSelected}>
+              {removing ? "Removing…" : "Remove photo"}
+            </button>
+          </div>
+        </Sheet>
+      )}
       <div className="dash-page">
-        <div className="dash-welcome">
-          <div>
-            <p>
-              {user?.department || "My dashboard"}
-              {user?.currentLevel && " · " + user.currentLevel}
-            </p>
-            <h1>Welcome back, {user?.displayName?.split(" ")[0] || "there"}</h1>
-            <div className="flex gap-2 flex-wrap">
+        {activeTab === "overview" ? (
+          <>
+            <div className="dash-welcome">
+              <div>
+                <p>
+                  {user?.department || "My dashboard"}
+                  {user?.currentLevel && " · " + user.currentLevel}
+                </p>
+                <h1>Welcome back, {user?.displayName?.split(" ")[0] || "there"}</h1>
+                <div className="flex gap-2 flex-wrap">
+                  <button
+                    className="ws-btn"
+                    onClick={() => setAdding(true)}
+                    disabled={user?.approvalStatus !== "approved"}
+                  >
+                    <Upload size={16} />
+                    Upload
+                  </button>
+                  <Link href="/blog/write" className="ws-btn soft">
+                    <PenSquare size={16} />
+                    Write an article
+                  </Link>
+                </div>
+              </div>
+              <img width={160} height={160} src="/images/library.webp" alt="" />
+            </div>
+            <div className="metrics">
+              {stats.map((s) => (
+                <div className="ws-box" key={s.label}>
+                  <s.icon size={19} />
+                  <strong>
+                    <StatValue target={s.value} />
+                  </strong>
+                  <span>{s.label}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <SectionHead
+            title={{ uploads: "My uploads", bookmarks: "Bookmarks", settings: "Settings" }[activeTab]}
+          >
+            {activeTab === "uploads" && (
               <button
                 className="ws-btn"
                 onClick={() => setAdding(true)}
                 disabled={user?.approvalStatus !== "approved"}
               >
-                <Upload size={16} />
+                <Upload size={17} />
                 Upload
               </button>
-              <Link href="/blog/write" className="ws-btn soft">
-                <PenSquare size={16} />
-                Write an article
-              </Link>
-            </div>
-          </div>
-          <img width={160} height={160} src="/images/library.webp" alt="" />
-        </div>
+            )}
+          </SectionHead>
+        )}
         {adding && <UploadModal isOpen onClose={() => setAdding(false)} />}
-        <div className="metrics">
-          {stats.map((s) => (
-            <div className="ws-box" key={s.label}>
-              <s.icon size={19} />
-              <strong>
-                <StatValue target={s.value} />
-              </strong>
-              <span>{s.label}</span>
-            </div>
-          ))}
-        </div>
         <nav className="ws-tabs" aria-label="My dashboard">
           {dashTabs.map((tab) => (
             <Link
               key={tab.id}
-              scroll={false}
               aria-current={activeTab === tab.id ? "page" : undefined}
               href={tab.id === "overview" ? "/dashboard" : "/dashboard?tab=" + tab.id}
             >
@@ -522,10 +573,10 @@ export default function DashboardPage() {
                     >
                       {/* Profile Photo */}
                       <div className="flex flex-wrap items-center gap-4 md:gap-5 pb-5 border-b border-[var(--line)]">
-                        <img
-                          src={avatarUrl}
-                          alt=""
-                          className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover border-[3px] border-brand/30 shrink-0"
+                        <Person
+                          name={user?.displayName || user?.username || "Member"}
+                          src={user?.profilePicture}
+                          size={68}
                         />
                         <div className="flex flex-col gap-2">
                           <input
@@ -557,22 +608,21 @@ export default function DashboardPage() {
                           />
                           <button
                             type="button"
+                            className="ws-btn soft"
                             onClick={() => document.getElementById("avatar-photo-input")?.click()}
-                            className="h-[34px] px-3.5 rounded-lg bg-brand/[0.12] border border-brand/30 text-brand-light text-[13px] font-semibold hover:bg-brand/[0.22] transition-all flex items-center gap-1.5"
                           >
-                            <Camera className="w-3.5 h-3.5" /> Change Photo
+                            <Camera size={16} />
+                            {user?.profilePicture ? "Change photo" : "Add photo"}
                           </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!user) return;
-                              await updateDoc(doc(db, "users", user.uid), { profilePicture: "" });
-                              refreshUser();
-                            }}
-                            className="h-[34px] px-3.5 rounded-lg bg-transparent border border-error/25 text-error text-[13px] font-medium hover:bg-error/10 transition-all text-left"
-                          >
-                            Remove
-                          </button>
+                          {user?.profilePicture && (
+                            <button
+                              type="button"
+                              className="photo-remove"
+                              onClick={() => setRemovePhoto("profilePicture")}
+                            >
+                              Remove photo
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -608,63 +658,24 @@ export default function DashboardPage() {
                             }
                           }}
                         />
-                        <div
-                          className="w-full h-[120px] md:h-[180px] rounded-xl border-2 border-dashed border-white/[0.1] bg-white/[0.02] relative overflow-hidden group cursor-pointer hover:border-brand/30 transition-all"
-                          onClick={() => document.getElementById("cover-photo-input")?.click()}
-                        >
-                          {user?.coverPhoto ? (
-                            <>
-                              <img
-                                src={user.coverPhoto}
-                                alt="Cover"
-                                className="absolute inset-0 w-full h-full object-cover"
-                              />
-                              <div className="absolute inset-0 bg-black/40 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    document.getElementById("cover-photo-input")?.click();
-                                  }}
-                                  className="h-8 px-3.5 rounded-lg bg-white/15 text-text-primary text-[12px] font-semibold hover:bg-white/25 transition-all"
-                                >
-                                  Change
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    if (!user) return;
-                                    await updateDoc(doc(db, "users", user.uid), { coverPhoto: "" });
-                                    refreshUser();
-                                  }}
-                                  className="h-8 px-3.5 rounded-lg bg-error/15 border border-error/30 text-error text-[12px] font-semibold hover:bg-error/25 transition-all"
-                                >
-                                  Remove
-                                </button>
-                              </div>
-                            </>
-                          ) : (
-                            <>
-                              <div className="flex flex-col items-center justify-center h-full gap-1.5 relative z-10 group-hover:opacity-0 transition-opacity">
-                                <Camera className="w-5 h-5 text-text-disabled" />
-                                <span className="text-[12px] text-text-disabled">
-                                  Click to upload cover photo
-                                </span>
-                              </div>
-                              <div className="absolute inset-0 bg-black/40 flex items-center justify-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity z-20">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    document.getElementById("cover-photo-input")?.click();
-                                  }}
-                                  className="h-8 px-3.5 rounded-lg bg-white/15 text-text-primary text-[12px] font-semibold hover:bg-white/25 transition-all"
-                                >
-                                  Upload Cover
-                                </button>
-                              </div>
-                            </>
+                        <div className="edit-cover">
+                          {user?.coverPhoto && <img src={user.coverPhoto} alt="Cover" />}
+                          <button
+                            className="ws-btn soft"
+                            type="button"
+                            onClick={() => document.getElementById("cover-photo-input")?.click()}
+                          >
+                            <Camera size={17} />
+                            {user?.coverPhoto ? "Change cover" : "Add cover photo"}
+                          </button>
+                          {user?.coverPhoto && (
+                            <button
+                              className="photo-remove"
+                              type="button"
+                              onClick={() => setRemovePhoto("coverPhoto")}
+                            >
+                              Remove cover
+                            </button>
                           )}
                         </div>
                       </div>

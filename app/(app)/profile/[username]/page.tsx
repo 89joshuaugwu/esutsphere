@@ -1,10 +1,10 @@
 "use client";
 import { BADGE_DATA } from "@/constants/badges";
-import { Sheet } from "@/components/ui/Workspace";
+import { Sheet, Person } from "@/components/ui/Workspace";
 import { firebaseReady } from "@/lib/firebase";
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+
 import {
   MapPin,
   Calendar,
@@ -373,7 +373,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   }
 
   const isOwner = user?.username === username;
-  const avatarUrl = profile.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${username}`;
+  const avatarUrl = profile.profilePicture;
   const joinDate = profile.createdAt
     ? new Date(profile.createdAt.seconds * 1000).toLocaleDateString("en-NG", {
         month: "short",
@@ -396,7 +396,10 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         role={profile.coverPhoto ? "button" : undefined}
         tabIndex={profile.coverPhoto ? 0 : undefined}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && profile.coverPhoto) setViewerImage(profile.coverPhoto);
+          if ((e.key === "Enter" || e.key === " ") && profile.coverPhoto) {
+            e.preventDefault();
+            setViewerImage(profile.coverPhoto);
+          }
         }}
         onClick={() => {
           if (profile.coverPhoto) setViewerImage(profile.coverPhoto);
@@ -411,143 +414,140 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
       {/* ── Profile Header ──────────────────────────────── */}
       <div className="profile-head">
-        {/* Avatar */}
-        <div className="relative w-fit -mt-[52px] mb-3.5">
-          <motion.img
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.4 }}
-            src={avatarUrl}
-            alt={profile.displayName}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") setViewerImage(avatarUrl);
-            }}
-            onClick={() => setViewerImage(avatarUrl)}
-            className={`w-[104px] h-[104px] rounded-full object-cover border-4 border-bg-base shadow-md cursor-pointer hover:opacity-90 transition-opacity ${profile.isVerified ? "outline-3 outline-brand outline-offset-[3px]" : ""}`}
-          />
-          {/* Online indicator - no edit buttons on avatar */}
-        </div>
-
-        {/* Action buttons — absolute right */}
-        <div className="profile-controls">
-          <button
-            onClick={handleShareProfile}
-            className="h-[38px] w-[38px] rounded-full bg-white/[0.04] text-text-muted border border-[var(--line)] hover:bg-white/[0.08] hover:text-text-primary transition-all flex items-center justify-center cursor-pointer"
-            title="Share Profile"
-          >
-            <Share2 className="w-4 h-4" />
-          </button>
-          {isOwner ? (
-            <Link
-              href="/dashboard?tab=settings"
-              className="h-[38px] px-[18px] rounded-full bg-transparent text-text-muted border border-[var(--line)] text-sm font-medium hover:bg-white/[0.06] hover:text-text-primary transition-all inline-flex items-center"
+        <div className="profile-bar">
+          {avatarUrl ? (
+            <button
+              type="button"
+              className="profile-avatar"
+              aria-label="View profile photo"
+              onClick={() => setViewerImage(avatarUrl)}
             >
-              Edit Profile
-            </Link>
+              <Person name={profile.displayName || username} src={avatarUrl} size={96} />
+            </button>
           ) : (
-            <>
-              <button
-                onClick={handleFollow}
-                disabled={followLoading}
-                className={`h-[38px] px-5 rounded-full text-sm font-bold border-none transition-all disabled:opacity-50 ${
-                  isFollowingUser
-                    ? "bg-white/[0.08] text-text-primary hover:bg-white/[0.12]"
-                    : "bg-brand text-white shadow-[0_4px_16px_rgba(91,82,242,0.4)] hover:scale-[1.04] hover:shadow-[0_8px_24px_rgba(91,82,242,0.55)]"
-                }`}
+            <span className="profile-avatar">
+              <Person name={profile.displayName || username} size={96} />
+            </span>
+          )}
+          <div className="profile-controls">
+            <button
+              onClick={handleShareProfile}
+              className="h-[38px] w-[38px] rounded-full bg-white/[0.04] text-text-muted border border-[var(--line)] hover:bg-white/[0.08] hover:text-text-primary transition-all flex items-center justify-center cursor-pointer"
+              aria-label="Share profile"
+              title="Share profile"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+            {isOwner ? (
+              <Link
+                href="/dashboard?tab=settings"
+                className="h-[38px] px-[18px] rounded-full bg-transparent text-text-muted border border-[var(--line)] text-sm font-medium hover:bg-white/[0.06] hover:text-text-primary transition-all inline-flex items-center"
               >
-                {followLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin mx-auto" />
-                ) : isFollowingUser ? (
-                  "Following"
-                ) : (
-                  "Follow"
-                )}
-              </button>
+                Edit Profile
+              </Link>
+            ) : (
+              <>
+                <button
+                  onClick={handleFollow}
+                  disabled={followLoading}
+                  className={`h-[38px] px-5 rounded-full text-sm font-bold border-none transition-all disabled:opacity-50 ${
+                    isFollowingUser
+                      ? "bg-white/[0.08] text-text-primary hover:bg-white/[0.12]"
+                      : "bg-brand text-white shadow-[0_4px_16px_rgba(91,82,242,0.4)] hover:scale-[1.04] hover:shadow-[0_8px_24px_rgba(91,82,242,0.55)]"
+                  }`}
+                >
+                  {followLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                  ) : isFollowingUser ? (
+                    "Following"
+                  ) : (
+                    "Follow"
+                  )}
+                </button>
 
-              {isFollowingUser && (
-                <div className="relative">
-                  <button
-                    onClick={() => setShowSubDropdown(!showSubDropdown)}
-                    disabled={subLoading}
-                    className={`h-[38px] px-3 rounded-full text-sm font-bold border border-[var(--line)] transition-all flex items-center gap-1.5 ${
-                      subPrefs !== null
-                        ? "bg-brand/10 text-brand-light hover:bg-brand/20 border-brand/20"
-                        : "bg-white/[0.04] text-text-muted hover:text-text-primary hover:bg-white/[0.08]"
-                    }`}
-                    title="Notification Preferences"
-                  >
-                    {subLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : subPrefs !== null ? (
-                      <Bell className="w-4 h-4 fill-current text-brand-light" />
-                    ) : (
-                      <BellOff className="w-4 h-4" />
-                    )}
-                    <ChevronDown className="w-3.5 h-3.5 opacity-60" />
-                  </button>
+                {isFollowingUser && (
+                  <div className="relative">
+                    <button
+                      onClick={() => setShowSubDropdown(!showSubDropdown)}
+                      disabled={subLoading}
+                      className={`h-[38px] px-3 rounded-full text-sm font-bold border border-[var(--line)] transition-all flex items-center gap-1.5 ${
+                        subPrefs !== null
+                          ? "bg-brand/10 text-brand-light hover:bg-brand/20 border-brand/20"
+                          : "bg-white/[0.04] text-text-muted hover:text-text-primary hover:bg-white/[0.08]"
+                      }`}
+                      aria-expanded={showSubDropdown}
+                      title="Notification Preferences"
+                    >
+                      {subLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : subPrefs !== null ? (
+                        <Bell className="w-4 h-4 fill-current text-brand-light" />
+                      ) : (
+                        <BellOff className="w-4 h-4" />
+                      )}
+                      <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+                    </button>
 
-                  {showSubDropdown && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setShowSubDropdown(false)} />
-                      <div className="absolute right-0 mt-2 w-[220px] bg-bg-surface-2 border border-[var(--line)] rounded-2xl p-3 shadow-[0_8px_30px_rgb(0,0,0,0.5)] z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                        <div className="px-2 py-1.5 border-b border-[var(--line)] mb-1.5">
-                          <p className="text-xs font-bold text-text-disabled uppercase tracking-wider">
-                            Bell Notifications
-                          </p>
-                        </div>
-                        {subPrefs === null ? (
-                          <button
-                            onClick={() => {
-                              handleSubscribeToggle();
-                              setShowSubDropdown(false);
-                            }}
-                            className="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-text-primary hover:bg-white/[0.06] flex items-center gap-2 transition-colors"
-                          >
-                            <Bell className="w-4 h-4 text-brand-light" /> Subscribe
-                          </button>
-                        ) : (
-                          <div className="space-y-1">
-                            <label className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-colors">
-                              <span className="text-sm font-medium text-text-primary">New Uploads</span>
-                              <input
-                                type="checkbox"
-                                checked={subPrefs.uploads}
-                                onChange={(e) => handleSubPrefChange("uploads", e.target.checked)}
-                                className="w-4 h-4 text-brand bg-white/10 border-white/20 rounded focus:ring-brand"
-                              />
-                            </label>
-                            <label className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-colors">
-                              <span className="text-sm font-medium text-text-primary">New Blog Posts</span>
-                              <input
-                                type="checkbox"
-                                checked={subPrefs.blogPosts}
-                                onChange={(e) => handleSubPrefChange("blogPosts", e.target.checked)}
-                                className="w-4 h-4 text-brand bg-white/10 border-white/20 rounded focus:ring-brand"
-                              />
-                            </label>
-                            <div className="h-px bg-white/[0.06] my-1.5" />
+                    {showSubDropdown && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setShowSubDropdown(false)} />
+                        <div className="absolute right-0 mt-2 w-[220px] bg-bg-surface-2 border border-[var(--line)] rounded-2xl p-3 shadow-[0_8px_30px_rgb(0,0,0,0.5)] z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                          <div className="px-2 py-1.5 border-b border-[var(--line)] mb-1.5">
+                            <p className="text-xs font-bold text-text-disabled uppercase tracking-wider">
+                              Bell Notifications
+                            </p>
+                          </div>
+                          {subPrefs === null ? (
                             <button
                               onClick={() => {
                                 handleSubscribeToggle();
                                 setShowSubDropdown(false);
                               }}
-                              className="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-error hover:bg-error/10 flex items-center gap-2 transition-colors"
+                              className="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-text-primary hover:bg-white/[0.06] flex items-center gap-2 transition-colors"
                             >
-                              <BellOff className="w-4 h-4 text-error" /> Unsubscribe
+                              <Bell className="w-4 h-4 text-brand-light" /> Subscribe
                             </button>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-            </>
-          )}
+                          ) : (
+                            <div className="space-y-1">
+                              <label className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-colors">
+                                <span className="text-sm font-medium text-text-primary">New Uploads</span>
+                                <input
+                                  type="checkbox"
+                                  checked={subPrefs.uploads}
+                                  onChange={(e) => handleSubPrefChange("uploads", e.target.checked)}
+                                  className="w-4 h-4 text-brand bg-white/10 border-white/20 rounded focus:ring-brand"
+                                />
+                              </label>
+                              <label className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-colors">
+                                <span className="text-sm font-medium text-text-primary">New Blog Posts</span>
+                                <input
+                                  type="checkbox"
+                                  checked={subPrefs.blogPosts}
+                                  onChange={(e) => handleSubPrefChange("blogPosts", e.target.checked)}
+                                  className="w-4 h-4 text-brand bg-white/10 border-white/20 rounded focus:ring-brand"
+                                />
+                              </label>
+                              <div className="h-px bg-white/[0.06] my-1.5" />
+                              <button
+                                onClick={() => {
+                                  handleSubscribeToggle();
+                                  setShowSubDropdown(false);
+                                }}
+                                className="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-error hover:bg-error/10 flex items-center gap-2 transition-colors"
+                              >
+                                <BellOff className="w-4 h-4 text-error" /> Unsubscribe
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
-
         {/* Name + Username */}
         <h1 className="text-2xl font-extrabold text-text-primary flex items-center gap-2.5 mb-1">
           {profile.displayName}

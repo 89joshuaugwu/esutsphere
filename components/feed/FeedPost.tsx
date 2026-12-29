@@ -655,6 +655,8 @@ export default function FeedPost({ post, onDelete }: FeedPostProps) {
           )}
 
           <button
+            aria-label={`${activeReaction || "Like"} · ${likesCount || 0} reactions`}
+            aria-pressed={Boolean(activeReaction)}
             onClick={() => {
               if (isTouchDevice) {
                 setShowMobileReactions(!showMobileReactions);
@@ -679,6 +681,8 @@ export default function FeedPost({ post, onDelete }: FeedPostProps) {
 
           {/* Reactions popup */}
           <div
+            role="group"
+            aria-label="Choose a reaction"
             className={`absolute bottom-full left-0 mb-1 items-center gap-1.5 bg-bg-surface-3 border border-[var(--line)] rounded-full px-2 py-1.5 shadow-[0_4px_24px_rgba(0,0,0,0.6)] z-50 animate-in fade-in slide-in-from-bottom-2 duration-200
             ${showMobileReactions ? "flex" : "hidden md:group-hover/reactions:flex group-focus-within/reactions:flex"}
           `}
@@ -691,6 +695,7 @@ export default function FeedPost({ post, onDelete }: FeedPostProps) {
                   setShowMobileReactions(false);
                 }}
                 className={`w-8 h-8 rounded-full flex items-center justify-center text-xl hover:scale-125 transition-transform origin-bottom ${activeReaction === type ? "bg-white/[0.1]" : ""}`}
+                aria-label={type}
                 title={type}
               >
                 {emoji}

@@ -352,21 +352,21 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          {/* Custom Advert Banner */}
+          {/* Feed promotion */}
           <div id="group-2" className="ws-box overflow-hidden">
             <div
               className="px-[22px] py-[18px] text-[15px] font-bold text-text-primary flex items-center justify-between"
               style={{ borderBottom: "1px solid var(--line)" }}
             >
-              Custom Advert Banner
+              Feed promotion
               <Toggle
-                label="Advertisement"
+                label="Show in campus feed"
                 on={showAdvert}
                 onToggle={() => {
                   const newVal = !showAdvert;
                   setShowAdvert(newVal);
                   updateSetting("showAdvert", newVal);
-                  toast.success(newVal ? "Advert broadcasted" : "Advert hidden");
+                  toast.success(newVal ? "Promotion visible in the feed" : "Promotion hidden");
                 }}
               />
             </div>

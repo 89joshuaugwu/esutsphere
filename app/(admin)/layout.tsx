@@ -91,18 +91,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     if (isSuperAdmin) {
       import("@/lib/admin").then(({ getAdminStats }) => {
-        getAdminStats().then((stats) => {
-          setPendingCount(stats.pendingApprovals);
-          setReportCount(stats.pendingReports);
-        });
+        getAdminStats()
+          .then((stats) => {
+            setPendingCount(stats.pendingApprovals);
+            setReportCount(stats.pendingReports);
+          })
+          .catch(() => setPendingCount(0));
       });
     }
 
     if ((isClassAdmin || isSuperAdmin) && user.classAdminDept && user.classAdminLevel) {
       import("@/lib/admin").then(({ getClassAdminPending }) => {
-        getClassAdminPending(user.classAdminDept!, user.classAdminLevel!).then((users) => {
-          setClassPendingCount(users.length);
-        });
+        getClassAdminPending(user.classAdminDept!, user.classAdminLevel!)
+          .then((users) => {
+            setClassPendingCount(users.length);
+          })
+          .catch(() => setClassPendingCount(0));
       });
     }
   }, [user, isSuperAdmin, isClassAdmin]);
@@ -131,6 +135,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <PanelLinks items={activeNav} count={getBadgeValue} close={() => setMobileMenuOpen(false)} />
     </Suspense>
   );
+  const shortcuts = isAdminRoute
+    ? [
+        { href: "/admin", label: "Home", icon: LayoutDashboard },
+        { href: "/admin/users", label: "Members", icon: Users },
+        { href: "/admin/approvals", label: "Review", icon: CheckCircle },
+        { href: "/admin/content", label: "Content", icon: FileText },
+      ]
+    : [
+        { href: "/class-admin", label: "Overview", icon: LayoutDashboard },
+        { href: "/class-admin/approvals", label: "Review", icon: CheckCircle },
+        { href: "/class-admin/class", label: "Class list", icon: Users },
+      ];
   return (
     <div className="workspace admin-space">
       <header className="ws-head">
@@ -176,6 +192,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </Sheet>
       )}
       <main className="ws-main admin-work">{children}</main>
+      <nav className="ws-bottom admin-tabs" aria-label="Admin shortcuts">
+        {shortcuts.map(({ href, label, icon: Icon }) => (
+          <Link href={href} key={href} aria-current={pathname === href ? "page" : undefined}>
+            <Icon size={21} />
+            {label}
+          </Link>
+        ))}
+        {isAdminRoute && (
+          <button
+            aria-label="More admin tools"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            <Menu size={21} />
+            More
+          </button>
+        )}
+      </nav>
     </div>
   );
 }

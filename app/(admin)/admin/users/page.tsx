@@ -1,7 +1,8 @@
 "use client";
 import { SectionHead, Person, Sheet } from "@/components/ui/Workspace";
+import { LoadIssue } from "@/components/admin/Overview";
 import { useReviewFile } from "@/hooks/useReviewFile";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { getAdminUsers, assignClassAdmin, suspendUser } from "@/lib/admin";
 import { DEPARTMENTS } from "@/constants/departments";
@@ -14,6 +15,7 @@ const LEVELS = ["100L", "200L", "300L", "400L", "500L", "600L", "PG"];
 const ROLES = [
   { value: "", label: "All Roles" },
   { value: "student", label: "Student" },
+  { value: "super_admin", label: "Super Admin" },
   { value: "lecturer", label: "Lecturer" },
   { value: "class_admin", label: "Class Admin" },
   { value: "pending", label: "Pending" },
@@ -55,42 +57,87 @@ export default function UsersPage() {
   const [documentModal, setDocumentModal] = useState<User | null>(null);
   const reviewUrl = useReviewFile(documentModal);
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    const res = await getAdminUsers({
-      role: roleFilter || undefined,
-      status: statusFilter || undefined,
-      dept: deptFilter || undefined,
-    });
-    setUsers(res.users);
-    setLoading(false);
-  }, [roleFilter, statusFilter, deptFilter]);
-
+  const [cursor, setCursor] = useState<Awaited<ReturnType<typeof getAdminUsers>>["lastDoc"]>(null);
+  const [failed, setFailed] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [onlySelected, setOnlySelected] = useState(false);
+  const request = useRef(0);
+  const cancelRequest = useCallback(() => {
+    request.current += 1;
+  }, []);
+  const loadUsers = useCallback(
+    async (after?: NonNullable<Awaited<ReturnType<typeof getAdminUsers>>["lastDoc"]>) => {
+      const current = ++request.current;
+      if (after) setAdding(true);
+      else {
+        setLoading(true);
+        setCursor(null);
+        setSelected(new Set());
+        setOnlySelected(false);
+      }
+      setFailed(false);
+      try {
+        const res = await getAdminUsers({
+          role: roleFilter || undefined,
+          status: statusFilter || undefined,
+          dept: deptFilter || undefined,
+          lastDoc: after,
+        });
+        if (request.current !== current) return;
+        setUsers((old) =>
+          after ? [...old, ...res.users.filter((u) => !old.some((other) => other.uid === u.uid))] : res.users,
+        );
+        setCursor(res.users.length === 25 ? res.lastDoc : null);
+      } catch {
+        if (request.current === current) {
+          if (after) toast.error("Couldn’t load more members. Try again.");
+          else {
+            setUsers([]);
+            setFailed(true);
+          }
+        }
+      } finally {
+        if (request.current === current) {
+          setAdding(false);
+          setLoading(false);
+        }
+      }
+    },
+    [roleFilter, statusFilter, deptFilter],
+  );
   useEffect(() => {
-    const timer = setTimeout(loadUsers, 180);
-    return () => clearTimeout(timer);
-  }, [loadUsers]);
+    const timer = setTimeout(() => void loadUsers(), 0);
+    return () => {
+      clearTimeout(timer);
+      cancelRequest();
+    };
+  }, [loadUsers, cancelRequest]);
 
+  const showSelected = onlySelected && selected.size > 0;
+  const matches = showSelected ? users.filter((u) => selected.has(u.uid)) : users;
   const filtered = search
-    ? users.filter(
+    ? matches.filter(
         (u) =>
           u.displayName?.toLowerCase().includes(search.toLowerCase()) ||
           u.username?.toLowerCase().includes(search.toLowerCase()) ||
           u.email?.toLowerCase().includes(search.toLowerCase()) ||
           u.matricNumber?.toLowerCase().includes(search.toLowerCase()),
       )
-    : users;
+    : matches;
 
   const toggleSelect = (uid: string) => {
     const s = new Set(selected);
     if (s.has(uid)) s.delete(uid);
     else s.add(uid);
+    if (!s.size) setOnlySelected(false);
     setSelected(s);
   };
 
   const toggleAll = () => {
-    if (selected.size === filtered.length) setSelected(new Set());
-    else setSelected(new Set(filtered.map((u) => u.uid)));
+    if (filtered.every((u) => selected.has(u.uid))) {
+      setSelected(new Set());
+      setOnlySelected(false);
+    } else setSelected(new Set(filtered.map((u) => u.uid)));
   };
 
   const handleAssignClassAdmin = async () => {
@@ -151,10 +198,11 @@ export default function UsersPage() {
         <div className="relative flex-1 min-w-[200px] max-w-[320px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-disabled" />
           <input
-            type="text"
+            type="search"
+            aria-label="Search loaded members by name, username, email or matric number"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, username, email, matric..."
+            placeholder="Search loaded members"
             className="w-full h-[38px] pl-9 pr-3 rounded-[9px] bg-white/[0.05] border border-[var(--line)] text-[13px] text-text-primary placeholder:text-text-disabled focus:border-brand/50 focus:ring-[3px] focus:ring-brand/10 outline-hidden transition-all"
           />
         </div>
@@ -203,11 +251,47 @@ export default function UsersPage() {
             </option>
           ))}
         </select>
+        {(roleFilter || statusFilter || deptFilter || search) && (
+          <button
+            className="ws-btn soft"
+            onClick={() => {
+              setSearch("");
+              setDeptFilter("");
+              setStatusFilter("");
+              setRoleFilter("");
+            }}
+          >
+            Clear filters
+          </button>
+        )}
       </div>
-
+      {!!selected.size && (
+        <div className="member-selection ws-box">
+          <strong>{selected.size} selected</strong>
+          <button
+            aria-pressed={showSelected}
+            onClick={() => {
+              setOnlySelected(!showSelected);
+              setSearch("");
+            }}
+          >
+            {showSelected ? "Show all" : "View selected"}
+          </button>
+          <button
+            onClick={() => {
+              setOnlySelected(false);
+              setSelected(new Set());
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      )}
       {/* Table */}
       <div className="ws-box overflow-hidden">
-        {loading ? (
+        {failed ? (
+          <LoadIssue retry={() => void loadUsers()} />
+        ) : loading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-7 h-7 text-brand animate-spin" />
           </div>
@@ -219,14 +303,14 @@ export default function UsersPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="rs-table w-full border-collapse min-w-[800px]">
+            <table className="rs-table member-directory w-full border-collapse min-w-[800px]">
               <thead>
                 <tr style={{ background: "rgba(255,255,255,0.03)", borderBottom: "1px solid var(--line)" }}>
                   <th className="w-11 text-center p-3 pl-4">
                     <input
                       type="checkbox"
                       aria-label="Select all visible members"
-                      checked={selected.size === filtered.length && filtered.length > 0}
+                      checked={filtered.length > 0 && filtered.every((u) => selected.has(u.uid))}
                       onChange={toggleAll}
                       className="w-4 h-4 rounded accent-brand cursor-pointer"
                     />
@@ -297,10 +381,7 @@ export default function UsersPage() {
                       {formatDate(u.createdAt)}
                     </td>
                     <td data-label="Actions" className="p-3">
-                      <div
-                        className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity"
-                        style={{ opacity: 1 }}
-                      >
+                      <div className="flex items-center gap-1.5">
                         <Link
                           href={`/profile/${u.username}`}
                           className="h-7 px-2.5 rounded-[7px] text-xs font-semibold flex items-center gap-1 transition-all bg-white/[0.05] border border-[var(--line)] text-text-muted hover:bg-white/10 hover:text-text-primary"
@@ -312,7 +393,7 @@ export default function UsersPage() {
                             onClick={() => setDocumentModal(u)}
                             className="h-7 px-2.5 rounded-[7px] text-xs font-semibold flex items-center gap-1 transition-all bg-cyan/[0.08] border border-cyan/20 text-cyan hover:bg-cyan/[0.16]"
                           >
-                            <FileText className="w-3.5 h-3.5" /> Doc
+                            <FileText className="w-3.5 h-3.5" /> File
                           </button>
                         )}
                         {u.role === "student" && u.approvalStatus === "approved" && (
@@ -334,6 +415,7 @@ export default function UsersPage() {
                             className="h-7 px-2.5 rounded-[7px] text-xs font-semibold flex items-center gap-1 transition-all bg-error/[0.08] border border-error/20 text-error hover:bg-error/[0.16]"
                           >
                             <Ban className="w-3 h-3" />
+                            <span>Suspend</span>
                           </button>
                         )}
                       </div>
@@ -346,28 +428,10 @@ export default function UsersPage() {
         )}
       </div>
 
-      {/* Bulk Actions Bar */}
-      {selected.size > 0 && (
-        <div
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-4 px-5 py-3 rounded-[14px]"
-          style={{
-            background: "var(--surface)",
-            border: "1px solid rgba(91,82,242,0.3)",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
-            backdropFilter: "blur(12px)",
-            animation: "card-enter 0.25s cubic-bezier(0.34,1.56,0.64,1) both",
-          }}
-        >
-          <span className="text-[14px] font-bold text-brand-light bg-brand/15 rounded-full px-3 py-1">
-            {selected.size} selected
-          </span>
-          <button
-            onClick={() => setSelected(new Set())}
-            className="ml-auto text-[13px] text-text-disabled hover:text-text-primary transition-colors"
-          >
-            Clear
-          </button>
-        </div>
+      {cursor && !showSelected && (
+        <button disabled={adding} onClick={() => loadUsers(cursor)} className="ws-btn soft mx-auto mt-5">
+          {adding ? "Loading…" : "Load more members"}
+        </button>
       )}
 
       {suspend && (
