@@ -18,11 +18,27 @@ I matched the site to **89joshuaugwu/esutsphere**, starting at `86be4b9` on `mai
 | Security | The old server allowed unsafe password changes and exposed diagnostic and notification routes. Admission files were sent through a public media upload flow. | Firebase now sends reset links. Privileged routes verify ID tokens. Sensitive uploads use a server-only review flow. Rendered articles are sanitised. The service worker caches only an offline page and icon. |
 | Dependencies | The initial npm audit reported 47 affected dependencies including one critical and 35 high. | Updated Next.js, React, Firebase, Firebase Admin, Nodemailer and the lockfile. The new audit reported zero known vulnerabilities at test time. |
 
+## Interface coverage
+
+This redesign covers all 32 page entries in the application. The existing Firebase project, record IDs, role model and route names remain in use. The old address, cache cleanup and storage keys preserve links and remembered preferences. New styles live in [sphere.css](app/sphere.css) and [workspace.css](app/workspace.css). Shared [dialogs and interface components](components/ui/Workspace.tsx) support the member and administration screens.
+
+| Area | What to try |
+| --- | --- |
+| Member navigation | Open search with Ctrl or Command + K. Use the desktop sidebar, phone tabs and account menu to move between the dashboard, activity, saved items and settings. Check the same pages in light and dark modes. |
+| Campus conversations | Switch between the feed, people you follow and your department. Choose an audience, filter departments, open comments and bookmark an update. Alerts include unread and category filters. Verify audience enforcement separately in Firestore. |
+| Publishing | Save a draft and reload the editor. Restore or remove the copy on the same device. The draft is browser-local and scoped by account. Image files must be selected again. Clear local drafts before leaving a shared computer. |
+| Library and profiles | Find course codes, open bookmarked material, zoom the document reader and check profile contributions. Short posts still appear on the blog. The lead story now needs a suitable title, excerpt and cover. |
+| Class administration | Check the class overview, roster, proof review and approval queue. On small screens, table rows change into labelled records. |
+| Super administration | Check the directory, role changes, moderation, reports, announcements and maintenance controls. Destructive decisions use confirmation dialogs. Contribution points are displayed as read-only rules from [gamification.ts](lib/gamification.ts). |
+| Account controls | Check the student and lecturer paths, pending screen, social profiles, notification preferences and account recovery. Account deletion goes through support. It does not automatically delete Firebase or stored files. |
+
+Review older sample posts, cover images and uploaded materials in the live collections. The redesign preserves the original content, including test records, so the owner can decide what to keep.
+
 ## Before opening registration
 
 **Verify the data controls first.** This repository excludes the deployed Firestore rules, Firebase credentials and live environment configuration. The sandbox could verify the public experience and denial cases. It could not establish whether the deployed database or storage bucket enforces private access.
 
-1. Locate the existing project in the Vercel account that owns `esutsphere.vercel.app`. The connected project list I could see did not include it. If automatic deployment stalls, check **Settings → Git**, reconnect `89joshuaugwu/esutsphere`, grant the Vercel GitHub App access to that repository, select `main` as the production branch and deploy the latest commit. Compare the deployment commit ID with GitHub, then verify the domain shows “Your campus, connected.” See [Vercel’s GitHub guide](https://vercel.com/docs/git/vercel-for-github). Keep the old domain until a replacement is verified.
+1. Locate the existing project in the Vercel account that owns `esutsphere.vercel.app`. GitHub reported successful automatic Vercel deployments for `a84afa2` and `08505e4` at the existing address. The connected Vercel project list I could inspect did not include the owner’s project. If automatic deployment stalls, check **Settings → Git**, reconnect `89joshuaugwu/esutsphere`, grant the Vercel GitHub App access to that repository, select `main` as the production branch and deploy the latest commit. Compare the deployment commit ID with GitHub, then verify the domain shows “Your campus, connected.” See [Vercel’s GitHub guide](https://vercel.com/docs/git/vercel-for-github). Keep the old domain until a replacement is verified.
 2. Check the environment values below, then rebuild. Use separate staging credentials for testing. Keep service keys out of public variables, browser code, screenshots and Git.
 3. In Firebase, verify email/password and Google sign-in, authorised domains and password reset templates. Confirm that the service account and client point to the same project. Test using the Firebase emulator or dedicated staging accounts.
 4. **Protect student records.** Deny all browser reads and writes to `otp_codes` and `_requestLimits`. Enable Firestore TTL on `deleteAt` for each. Prevent clients from assigning themselves approval, roles, class scope, points or admin settings. An applicant may initialise a pending record only for their own UID. Protect email addresses, devices, tokens, matric numbers and staff IDs. A user should never be able to read another user’s private document merely to find a name. Several legacy client queries for moderation, points and mention recipients still need checks against the actual rules. Separate public fields or move those operations to verified server routes where needed.
@@ -66,11 +82,13 @@ The following choices are specific to this project. The review did not install e
 
 ## Sandbox results
 
-The [local instructions](README.md) reproduce the checks. The [automated suite](tests/smoke.mjs) runs against a production build on loopback with no live service credentials.
+The [local instructions](README.md) reproduce the public checks. The [automated suite](tests/smoke.mjs) runs against a production build on loopback with no live service credentials.
 
-- A clean npm install, TypeScript check and Next.js production build passed on Node.js 24. ESLint reported zero errors and 154 warnings, primarily unused code and existing image elements.
+- A clean npm install, TypeScript check and Next.js production build passed on Node.js 24. ESLint reported zero errors and 42 image optimisation warnings for HTML image elements. Review externally hosted and user-uploaded media before introducing an image proxy or new remote host permissions.
 - Eleven pages across 320, 360, 390, 768, 1024, 1280 and 1440 px in light and dark modes passed 154 horizontal overflow checks. The 22 automated accessibility scans covered desktop light and phone dark states. Manual checks are still needed for full accessibility coverage.
 - The suite checks the menu and Escape key, theme persistence, FAQ, saved guides, answer reveal, downloads, course search, filter clearing, discovery tabs, account roles, password reset interface, disabled AcadeGrade button, seven protected route redirects, API rejections, removed routes and offline cache.
+- A separate disposable sandbox copy used synthetic profiles, sample records and local substitutes for Firebase calls. External requests were blocked. No mock login route or test access was added to the application. This run covered 28 member, onboarding and administration views at 320, 390, 768, 1024 and 1280 px in both themes. All 280 layout checks and 56 automated accessibility scans passed after the fixes. The scans use a subset of axe rules and do not establish full WCAG conformance.
+- Six interaction tests covered the feed and audience validation, draft recovery, the library form and reader, settings and search, admin review dialogs and onboarding. To repeat the checks against a real service, use the table above with separate staging accounts and synthetic files. Do not test destructive decisions on real users.
 - No production account was created, approved or suspended. Live sign-in, real email, private uploads, database rules, push delivery and administrator workflows still need the staging checks above.
 
 If a release needs to be rolled back, first consider disabling registration and the affected integration. A full rollback to the old code would restore the earlier sensitive routes. Keep the security fixes when reverting visual changes.

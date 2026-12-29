@@ -1,9 +1,9 @@
 "use client";
 import { accountFetch } from "@/lib/api-client";
 
-import Logo from "@/components/ui/Logo";
-import { ThemeButton } from "@/hooks/useTheme";
-import { useState, useEffect, useCallback, useRef } from "react";
+import SetupStep from "@/components/onboarding/SetupStep";
+
+import { useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useOnboarding } from "@/components/onboarding/OnboardingContext";
 import { auth } from "@/lib/firebase";
@@ -17,7 +17,9 @@ export default function Step2Page() {
   const [username, setUsername] = useState(data.username);
   const [displayName, setDisplayName] = useState(data.displayName || auth.currentUser?.displayName || "");
   const [bio, setBio] = useState(data.bio);
-  const [profilePreview, setProfilePreview] = useState<string>(data.profilePicture || auth.currentUser?.photoURL || "");
+  const [profilePreview, setProfilePreview] = useState<string>(
+    data.profilePicture || auth.currentUser?.photoURL || "",
+  );
   const [profileFile, setProfileFile] = useState<File | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "available" | "taken">("idle");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -111,133 +113,130 @@ export default function Step2Page() {
   };
 
   return (
-    <div
-      className="flex flex-col items-center justify-center min-h-screen relative z-10 px-4 py-10"
-      style={{
-        background: "var(--paper)",
-        backgroundImage: "radial-gradient(ellipse 70% 50% at 15% 15%, rgba(91,82,242,0.12) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 85% 85%, rgba(15,153,150,0.08) 0%, transparent 55%)",
-      }}
-    >
-      <div
-        className="w-full max-w-[540px] bg-[rgba(22,22,42,0.90)] border border-white/10 rounded-3xl p-5 sm:p-8 md:p-10"
-        style={{ backdropFilter: "blur(20px)", boxShadow: "0 16px 60px rgba(25,20,65,0.10)", animation: "card-enter 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
-      >
-        {/* Logo */}
-        <div className="flex items-center gap-2.5 mb-7">
-          <Logo href="/" size="sm" /><div className="ml-auto"><ThemeButton /></div>
-        </div>
+    <SetupStep step={2}>
+      <p className="text-sm text-text-muted mb-7 leading-[22px]">
+        This is how you&apos;ll appear to the AcadeSphere community.
+      </p>
 
-        {/* Step progress */}
-        <div className="flex items-center gap-1.5 mb-8">
-          <div className="h-1 w-8 rounded-full bg-success" />
-          <div className="h-1 w-12 rounded-full bg-[linear-gradient(90deg,#5B52F2,#7168F5)]" />
-          <div className="h-1 w-6 rounded-full bg-white/[0.12]" />
-          <span className="ml-auto text-xs font-medium text-text-disabled">Step <span className="text-brand-light font-semibold">2</span> of 3</span>
-        </div>
-
-        <h2 className="text-[22px] font-bold text-text-primary mb-1.5">Profile Setup</h2>
-        <p className="text-sm text-text-muted mb-7 leading-[22px]">This is how you&apos;ll appear to the AcadeSphere community.</p>
-
-        {/* Photo Upload */}
-        <div className="flex justify-center mb-7">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="relative w-[100px] h-[100px] rounded-full bg-brand/[0.08] border-2 border-dashed border-brand/35 cursor-pointer overflow-hidden group hover:border-brand hover:bg-brand/[0.14] transition-all"
-          >
-            {profilePreview ? (
-              <>
-                <img src={profilePreview} alt="Profile" className="w-full h-full object-cover rounded-full" />
-                <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Camera className="w-5 h-5 text-white" />
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-full gap-1">
-                <Camera className="w-6 h-6 text-brand/60" />
-                <span className="text-[10px] font-medium text-text-disabled">Upload</span>
+      {/* Photo Upload */}
+      <div className="flex justify-center mb-7">
+        <button
+          type="button"
+          aria-label="Choose a file"
+          onClick={() => fileRef.current?.click()}
+          className="relative w-[100px] h-[100px] rounded-full bg-brand/[0.08] border-2 border-dashed border-brand/35 cursor-pointer overflow-hidden group hover:border-brand hover:bg-brand/[0.14] transition-all"
+        >
+          {profilePreview ? (
+            <>
+              <img src={profilePreview} alt="Profile" className="w-full h-full object-cover rounded-full" />
+              <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                <Camera className="w-5 h-5 text-white" />
               </div>
-            )}
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Username */}
-          <div>
-            <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Username</label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-disabled text-sm pointer-events-none">@</span>
-              <input
-                required
-                type="text"
-                placeholder="johndoe"
-                className={`w-full h-12 bg-white/[0.04] border rounded-[10px] text-text-primary text-sm pl-8 pr-10 outline-hidden transition-all placeholder:text-text-disabled ${
-                  usernameStatus === "available" ? "border-success shadow-[0_0_0_3px_rgba(16,185,129,0.12)]" :
-                  usernameStatus === "taken" ? "border-error shadow-[0_0_0_3px_rgba(239,68,68,0.12)]" :
-                  "border-white/10 focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)]"
-                }`}
-                value={username}
-                onChange={e => handleUsernameChange(e.target.value)}
-              />
-              <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
-                {usernameStatus === "checking" && <Loader className="w-4 h-4 text-gold animate-spin" />}
-                {usernameStatus === "available" && <CheckCircle className="w-4 h-4 text-success" />}
-                {usernameStatus === "taken" && <XCircle className="w-4 h-4 text-error" />}
-              </div>
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center h-full gap-1">
+              <Camera className="w-6 h-6 text-brand/60" />
+              <span className="text-[11px] font-medium text-text-disabled">Upload</span>
             </div>
-            <p className="text-xs text-text-disabled mt-1">
-              {username ? <>AcadeSphere · @<span className="text-brand-light font-semibold">{username}</span></> : "3-20 chars, lowercase, numbers, underscores."}
-            </p>
-          </div>
+          )}
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+      </div>
 
-          {/* Display Name */}
-          <div>
-            <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Display Name</label>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Username */}
+        <div>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Username</label>
+          <div className="relative">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-disabled text-sm pointer-events-none">
+              @
+            </span>
             <input
               required
               type="text"
-              placeholder="John Doe"
-              className="w-full h-12 bg-white/[0.04] border border-white/10 rounded-[10px] text-text-primary text-sm px-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled"
-              value={displayName}
-              onChange={e => setDisplayName(e.target.value)}
+              placeholder="johndoe"
+              className={`w-full h-12 bg-white/[0.04] border rounded-[10px] text-text-primary text-sm pl-8 pr-10 outline-hidden transition-all placeholder:text-text-disabled ${
+                usernameStatus === "available"
+                  ? "border-success shadow-[0_0_0_3px_rgba(16,185,129,0.12)]"
+                  : usernameStatus === "taken"
+                    ? "border-error shadow-[0_0_0_3px_rgba(239,68,68,0.12)]"
+                    : "border-[var(--line)] focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)]"
+              }`}
+              aria-label="Username"
+              value={username}
+              onChange={(e) => handleUsernameChange(e.target.value)}
             />
+            <div className="absolute right-3.5 top-1/2 -translate-y-1/2">
+              {usernameStatus === "checking" && <Loader className="w-4 h-4 text-gold animate-spin" />}
+              {usernameStatus === "available" && <CheckCircle className="w-4 h-4 text-success" />}
+              {usernameStatus === "taken" && <XCircle className="w-4 h-4 text-error" />}
+            </div>
           </div>
+          <p className="text-xs text-text-disabled mt-1">
+            {username ? (
+              <>
+                AcadeSphere · @<span className="text-brand-light font-semibold">{username}</span>
+              </>
+            ) : (
+              "3-20 chars, lowercase, numbers, underscores."
+            )}
+          </p>
+        </div>
 
-          {/* Bio */}
-          <div>
-            <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Bio <span className="text-text-disabled">(optional)</span></label>
-            <textarea
-              rows={3}
-              placeholder="Passionate about software engineering..."
-              maxLength={160}
-              className="w-full bg-white/[0.04] border border-white/10 rounded-[10px] py-3 px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all resize-none placeholder:text-text-disabled"
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-            />
-            <p className="text-xs text-text-disabled text-right mt-0.5">{bio.length}/160</p>
-          </div>
+        {/* Display Name */}
+        <div>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Display Name</label>
+          <input
+            required
+            type="text"
+            placeholder="John Doe"
+            className="w-full h-12 bg-white/[0.04] border border-[var(--line)] rounded-[10px] text-text-primary text-sm px-4 outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all placeholder:text-text-disabled"
+            aria-label="Display name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
+        </div>
 
-          {/* Nav */}
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              disabled={isSubmitting}
-              className="h-12 px-5 rounded-[10px] bg-transparent text-text-muted border border-white/10 text-sm font-medium hover:bg-white/[0.06] hover:text-text-primary transition-all disabled:opacity-50"
-            >
-              Back
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || usernameStatus === "taken" || usernameStatus === "checking"}
-              className="flex-1 h-12 bg-[linear-gradient(135deg,#5B52F2,#7168F5)] text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(91,82,242,0.5)] transition-all disabled:opacity-40 disabled:hover:translate-y-0 flex items-center justify-center"
-            >
-              {isSubmitting ? <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : "Continue"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {/* Bio */}
+        <div>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
+            Bio <span className="text-text-disabled">(optional)</span>
+          </label>
+          <textarea
+            rows={3}
+            placeholder="Passionate about software engineering..."
+            maxLength={160}
+            className="w-full bg-white/[0.04] border border-[var(--line)] rounded-[10px] py-3 px-4 text-text-primary text-sm outline-hidden focus:border-brand focus:shadow-[0_0_0_3px_rgba(91,82,242,0.15)] transition-all resize-none placeholder:text-text-disabled"
+            aria-label="Bio"
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+          />
+          <p className="text-xs text-text-disabled text-right mt-0.5">{bio.length}/160</p>
+        </div>
+
+        {/* Nav */}
+        <div className="flex gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            disabled={isSubmitting}
+            className="h-12 px-5 rounded-[10px] bg-transparent text-text-muted border border-[var(--line)] text-sm font-medium hover:bg-white/[0.06] hover:text-text-primary transition-all disabled:opacity-50"
+          >
+            Back
+          </button>
+          <button
+            type="submit"
+            disabled={isSubmitting || usernameStatus === "taken" || usernameStatus === "checking"}
+            className="flex-1 h-12 bg-brand text-white text-[15px] font-bold rounded-[10px] shadow-[0_6px_20px_rgba(91,82,242,0.35)] hover:-translate-y-[2px] hover:shadow-[0_10px_32px_rgba(91,82,242,0.5)] transition-all disabled:opacity-40 disabled:hover:translate-y-0 flex items-center justify-center"
+          >
+            {isSubmitting ? (
+              <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : (
+              "Continue"
+            )}
+          </button>
+        </div>
+      </form>
+    </SetupStep>
   );
 }

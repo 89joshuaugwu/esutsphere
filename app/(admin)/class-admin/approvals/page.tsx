@@ -1,13 +1,12 @@
 "use client";
+import { SectionHead, Person, Sheet } from "@/components/ui/Workspace";
 import { useReviewFile } from "@/hooks/useReviewFile";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { getClassAdminPending, approveUser, rejectUser } from "@/lib/admin";
 import type { User } from "@/types";
-import {
-  ArrowLeft, Check, X, FileText, Clock, Loader2, Search, Eye
-} from "lucide-react";
+import { Check, X, FileText, Clock, Loader2, Search, Eye } from "lucide-react";
 import toast from "react-hot-toast";
 
 const REJECTION_REASONS = [
@@ -36,16 +35,22 @@ export default function ClassAdminApprovalsPage() {
   useEffect(() => {
     if (!dept || !level) return;
     let active = true;
-    void getClassAdminPending(dept,level).then(list => {
-      if (active) {setPending(list);setLoading(false);}
+    void getClassAdminPending(dept, level).then((list) => {
+      if (active) {
+        setPending(list);
+        setLoading(false);
+      }
     });
-    return () => {active = false;};
+    return () => {
+      active = false;
+    };
   }, [dept, level]);
 
   const filtered = searchQuery
-    ? pending.filter(u =>
-        u.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        u.matricNumber?.toLowerCase().includes(searchQuery.toLowerCase())
+    ? pending.filter(
+        (u) =>
+          u.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          u.matricNumber?.toLowerCase().includes(searchQuery.toLowerCase()),
       )
     : pending;
 
@@ -55,7 +60,7 @@ export default function ClassAdminApprovalsPage() {
     try {
       await approveUser(u.uid, admin.uid, admin.displayName, "class_admin");
       toast.success(`${u.displayName} approved!`);
-      setPending(prev => prev.filter(p => p.uid !== u.uid));
+      setPending((prev) => prev.filter((p) => p.uid !== u.uid));
     } catch {
       toast.error("Failed to approve");
     } finally {
@@ -66,12 +71,15 @@ export default function ClassAdminApprovalsPage() {
   const handleReject = async () => {
     if (!rejectModal || !admin) return;
     const reason = rejectReason === "custom" ? customReason : rejectReason;
-    if (!reason) { toast.error("Select a reason"); return; }
+    if (!reason) {
+      toast.error("Select a reason");
+      return;
+    }
     setProcessing(rejectModal.uid);
     try {
       await rejectUser(rejectModal.uid, reason, admin.uid, admin.displayName, "class_admin");
       toast.success(`${rejectModal.displayName} rejected`);
-      setPending(prev => prev.filter(p => p.uid !== rejectModal.uid));
+      setPending((prev) => prev.filter((p) => p.uid !== rejectModal.uid));
       setRejectModal(null);
       setRejectReason("");
       setCustomReason("");
@@ -101,33 +109,14 @@ export default function ClassAdminApprovalsPage() {
 
   return (
     <div style={{ animation: "card-enter 0.4s both" }}>
-      <Link
-        href="/class-admin"
-        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full mb-5 text-[13px] font-medium text-text-muted transition-all hover:bg-white/[0.08] hover:text-text-primary group"
-        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
+      <SectionHead
+        title="Class applications"
+        description={`${dept} · ${level} · ${pending.length} awaiting review`}
       >
-        <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-[3px]" />
-        Back to Class Admin
-      </Link>
-
-      <div className="mb-7 pb-5" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-        <h1 className="font-display text-[clamp(24px,2.5vw,32px)] text-text-primary leading-tight mb-1.5">
-          Pending Approvals
-        </h1>
-        <p className="text-[14px] text-text-muted">{pending.length} student{pending.length !== 1 ? "s" : ""} awaiting your verification</p>
-      </div>
-
-      {/* Scope Banner */}
-      <div
-        className="flex items-center gap-3 p-3 rounded-xl mb-5"
-        style={{ background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)" }}
-      >
-        <span className="text-[18px] shrink-0">📋</span>
-        <p className="text-[13px] text-gold-light">
-          You are managing approvals for: <strong>{dept}</strong> · <strong>{level}</strong> only
-        </p>
-      </div>
-
+        <Link className="ws-btn soft" href="/class-admin">
+          Class overview
+        </Link>
+      </SectionHead>
       {/* Search */}
       <div className="relative max-w-[360px] mb-5">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-disabled" />
@@ -136,68 +125,92 @@ export default function ClassAdminApprovalsPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by name or matric..."
-          className="w-full h-[38px] pl-9 pr-3 rounded-[9px] bg-white/[0.05] border border-white/10 text-[13px] text-text-primary placeholder:text-text-disabled focus:border-brand/50 outline-hidden transition-all"
+          className="w-full h-[38px] pl-9 pr-3 rounded-[9px] bg-white/[0.05] border border-[var(--line)] text-[13px] text-text-primary placeholder:text-text-disabled focus:border-brand/50 outline-hidden transition-all"
         />
       </div>
 
       {/* Cards */}
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="w-20 h-20 rounded-[20px] bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-4xl mb-5">✅</div>
+          <div className="w-20 h-20 rounded-[20px] bg-white/[0.04] border border-[var(--line)] flex items-center justify-center text-4xl mb-5">
+            ✅
+          </div>
           <h2 className="text-[18px] font-semibold text-text-primary mb-2">All caught up!</h2>
-          <p className="text-[14px] text-text-disabled max-w-[300px]">No pending approvals for {dept} · {level}.</p>
+          <p className="text-[14px] text-text-disabled max-w-[300px]">
+            No pending approvals for {dept} · {level}.
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
           {filtered.map((u, i) => (
             <div
               key={u.uid}
-              className="rounded-2xl p-5 transition-all hover:border-white/[0.12]"
-              style={{ background: "rgba(15,15,26,0.8)", border: "1px solid rgba(255,255,255,0.08)", animation: `card-enter 0.35s ${i * 40}ms both` }}
+              className="ws-box p-5 transition-all hover:border-[var(--line)]"
+              style={{
+                background: "var(--surface)",
+                border: "1px solid var(--line)",
+                animation: `card-enter 0.35s ${i * 40}ms both`,
+              }}
             >
-              <div className="flex items-start gap-3.5 mb-4">
-                <img
-                  src={u.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username || u.uid}`}
-                  alt={u.displayName}
-                  className="w-12 h-12 rounded-full object-cover border-2 border-white/10 shrink-0"
-                />
+              <div className="review-person">
+                <Person name={u.displayName || u.username} src={u.profilePicture} />
                 <div className="flex-1 min-w-0">
                   <p className="text-[15px] font-bold text-text-primary mb-0.5">{u.displayName}</p>
                   <p className="text-[13px] text-text-muted mb-1.5">@{u.username}</p>
                   <div className="flex gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-semibold px-2 py-[3px] rounded-full bg-cyan/10 text-cyan border border-cyan/20">{u.department}</span>
-                    <span className="text-[11px] font-semibold px-2 py-[3px] rounded-full bg-brand/10 text-brand-light border border-brand/20">{u.currentLevel}</span>
+                    <span className="text-xs font-semibold px-2 py-[3px] rounded-full bg-cyan/10 text-cyan border border-cyan/20">
+                      {u.department}
+                    </span>
+                    <span className="text-xs font-semibold px-2 py-[3px] rounded-full bg-brand/10 text-brand-light border border-brand/20">
+                      {u.currentLevel}
+                    </span>
                   </div>
                 </div>
-                <span className="text-[11px] font-medium px-2 py-[3px] rounded-full bg-white/[0.04] text-text-disabled border border-white/[0.08] shrink-0 flex items-center gap-1">
+                <span className="text-xs font-medium px-2 py-[3px] rounded-full bg-white/[0.04] text-text-disabled border border-[var(--line)] shrink-0 flex items-center gap-1">
                   <Clock className="w-3 h-3" /> {formatDate(u.createdAt)}
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 p-3.5 rounded-xl mb-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              <div
+                className="review-facts"
+                style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--line)" }}
+              >
                 <div>
-                  <p className="text-[10px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">Matric</p>
+                  <p className="text-[11px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">
+                    Matric
+                  </p>
                   <p className="text-[13px] font-semibold text-text-primary font-mono">{u.matricNumber}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">Faculty</p>
+                  <p className="text-[11px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">
+                    Faculty
+                  </p>
                   <p className="text-[13px] font-semibold text-text-primary">{u.faculty}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">Entry</p>
+                  <p className="text-[11px] font-bold text-text-disabled uppercase tracking-[0.5px] mb-1">
+                    Entry
+                  </p>
                   <p className="text-[13px] font-semibold text-text-primary">{u.yearOfEntry}</p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 pt-3.5" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+              <div className="review-controls" style={{ borderTop: "1px solid var(--line)" }}>
                 {u.admissionLetterUrl && (
-                  <button onClick={() => setDocumentModal(u)} className="h-[34px] px-3.5 rounded-lg text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-muted hover:bg-white/[0.09] hover:text-text-primary">
-                    <FileText className="w-3.5 h-3.5" /> View Document
+                  <button
+                    onClick={() => setDocumentModal(u)}
+                    className="h-[34px] px-3.5 rounded-lg text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-[var(--line)] text-text-muted hover:bg-white/[0.09] hover:text-text-primary"
+                  >
+                    <FileText className="w-3.5 h-3.5" /> Review file
                   </button>
                 )}
                 <div className="flex-1" />
                 <button
-                  onClick={() => { setRejectModal(u); setRejectReason(""); setCustomReason(""); }}
+                  onClick={() => {
+                    setRejectModal(u);
+                    setRejectReason("");
+                    setCustomReason("");
+                  }}
                   disabled={processing === u.uid}
                   className="flex-1 max-w-[180px] h-10 rounded-[10px] text-[14px] font-bold flex items-center justify-center gap-2 transition-all bg-error/[0.08] border border-error/25 text-error hover:bg-error/[0.16] disabled:opacity-50"
                 >
@@ -208,10 +221,18 @@ export default function ClassAdminApprovalsPage() {
                   disabled={processing === u.uid}
                   className="flex-1 max-w-[180px] h-10 rounded-[10px] text-[14px] font-bold flex items-center justify-center gap-2 transition-all bg-success/[0.12] border border-success/30 text-success hover:bg-success/[0.22] hover:-translate-y-[1px] disabled:opacity-50"
                 >
-                  {processing === u.uid ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Check className="w-4 h-4" /> Approve</>}
+                  {processing === u.uid ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" /> Approve
+                    </>
+                  )}
                 </button>
               </div>
-              <p className="text-[11px] text-text-disabled text-center mt-2">The student will be notified by email</p>
+              <p className="text-xs text-text-disabled text-center mt-2">
+                The student will be notified by email
+              </p>
             </div>
           ))}
         </div>
@@ -219,67 +240,86 @@ export default function ClassAdminApprovalsPage() {
 
       {/* Rejection Modal */}
       {rejectModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" style={{ background: "rgba(8,8,16,0.85)", backdropFilter: "blur(8px)" }} onClick={() => setRejectModal(null)}>
-          <div className="w-full max-w-[440px] p-8 rounded-[20px]" style={{ background: "#1E1E35", border: "1px solid rgba(255,255,255,0.12)", boxShadow: "0 24px 80px rgba(0,0,0,0.6)", animation: "card-enter 0.25s cubic-bezier(0.34,1.56,0.64,1) both" }} onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-[18px] font-bold text-text-primary mb-4">Reject Application</h2>
-            <div className="flex items-center gap-3 p-3 rounded-xl mb-5" style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.15)" }}>
-              <img src={rejectModal.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${rejectModal.username}`} alt="" className="w-10 h-10 rounded-full object-cover" />
-              <div>
-                <p className="text-[14px] font-semibold text-text-primary">{rejectModal.displayName}</p>
-                <p className="text-[12px] text-text-muted">{rejectModal.matricNumber}</p>
-              </div>
-            </div>
-            <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Reason</label>
-            <select value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} className="w-full h-11 px-3.5 mb-3 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary focus:border-error/50 outline-hidden transition-all">
-              <option value="">Select a reason...</option>
-              {REJECTION_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
-              <option value="custom">Custom reason...</option>
-            </select>
-            {rejectReason === "custom" && (
-              <textarea value={customReason} onChange={(e) => setCustomReason(e.target.value)} placeholder="Enter reason..." className="w-full h-20 px-3.5 py-2.5 mb-4 rounded-[10px] bg-white/[0.04] border border-white/10 text-[14px] text-text-primary resize-none focus:border-error/50 outline-hidden transition-all" />
-            )}
-            <div className="flex gap-3 mt-4">
-              <button onClick={() => setRejectModal(null)} className="flex-1 h-11 rounded-[10px] text-[14px] font-semibold text-text-muted bg-white/[0.04] border border-white/[0.08] hover:bg-white/[0.08] transition-all">Cancel</button>
-              <button onClick={handleReject} disabled={processing === rejectModal.uid || (!rejectReason || (rejectReason === "custom" && !customReason))} className="flex-1 h-11 rounded-[10px] text-[14px] font-bold text-error bg-error/15 border border-error/35 hover:bg-error/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
-                {processing === rejectModal.uid ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : "Confirm Rejection"}
-              </button>
+        <Sheet label="Reject application" close={() => setRejectModal(null)} compact>
+          <div
+            className="flex items-center gap-3 p-3 rounded-xl mb-5"
+            style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.15)" }}
+          >
+            <img
+              src={
+                rejectModal.profilePicture ||
+                `https://api.dicebear.com/7.x/avataaars/svg?seed=${rejectModal.username}`
+              }
+              alt=""
+              className="w-10 h-10 rounded-full object-cover"
+            />
+            <div>
+              <p className="text-[14px] font-semibold text-text-primary">{rejectModal.displayName}</p>
+              <p className="text-[12px] text-text-muted">{rejectModal.matricNumber}</p>
             </div>
           </div>
-        </div>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Reason</label>
+          <select
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            className="w-full h-11 px-3.5 mb-3 rounded-[10px] bg-white/[0.04] border border-[var(--line)] text-[14px] text-text-primary focus:border-error/50 outline-hidden transition-all"
+          >
+            <option value="">Select a reason...</option>
+            {REJECTION_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+            <option value="custom">Custom reason...</option>
+          </select>
+          {rejectReason === "custom" && (
+            <textarea
+              value={customReason}
+              onChange={(e) => setCustomReason(e.target.value)}
+              placeholder="Enter reason..."
+              className="w-full h-20 px-3.5 py-2.5 mb-4 rounded-[10px] bg-white/[0.04] border border-[var(--line)] text-[14px] text-text-primary resize-none focus:border-error/50 outline-hidden transition-all"
+            />
+          )}
+          <div className="flex gap-3 mt-4">
+            <button
+              onClick={() => setRejectModal(null)}
+              className="flex-1 h-11 rounded-[10px] text-[14px] font-semibold text-text-muted bg-white/[0.04] border border-[var(--line)] hover:bg-white/[0.08] transition-all"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleReject}
+              disabled={
+                processing === rejectModal.uid ||
+                !rejectReason ||
+                (rejectReason === "custom" && !customReason)
+              }
+              className="flex-1 h-11 rounded-[10px] text-[14px] font-bold text-error bg-error/15 border border-error/35 hover:bg-error/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            >
+              {processing === rejectModal.uid ? (
+                <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+              ) : (
+                "Confirm Rejection"
+              )}
+            </button>
+          </div>
+        </Sheet>
       )}
 
       {/* Document Viewer Modal */}
       {documentModal && (
-        <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4"
-          style={{ background: "rgba(8,8,16,0.9)", backdropFilter: "blur(8px)" }}
-          onClick={() => setDocumentModal(null)}
-        >
-          <div
-            className="w-full max-w-[800px] h-[80vh] flex flex-col rounded-[20px] overflow-hidden relative"
-            style={{
-              background: "#1E1E35",
-              border: "1px solid rgba(255,255,255,0.12)",
-              boxShadow: "0 24px 80px rgba(0,0,0,0.6)",
-              animation: "card-enter 0.25s cubic-bezier(0.34,1.56,0.64,1) both",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-white/[0.02]">
-              <div>
-                <h3 className="text-[16px] font-bold text-text-primary">{documentModal.displayName}’s verification document</h3>
-                <p className="text-[12px] text-text-muted">{documentModal.matricNumber} · {documentModal.department}</p>
-              </div>
-              <button
-                onClick={() => setDocumentModal(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/[0.05] hover:bg-white/10 transition-colors"
-              >
-                <X className="w-5 h-5 text-text-primary" />
-              </button>
-            </div>
-            
+        <Sheet label="Verification document" close={() => setDocumentModal(null)}>
+          <div className="review-file">
+            <strong>{documentModal.displayName}</strong>
+            <p className="text-sm text-text-muted">
+              {documentModal.staffId || documentModal.matricNumber} · {documentModal.department}
+            </p>
             <div className="flex-1 bg-black/40 overflow-hidden relative flex items-center justify-center p-4">
-              {!reviewUrl ? <p role="status">{reviewUrl === "" ? "This document is unavailable." : "Loading document…"}</p> : documentModal.admissionLetterUrl.includes('.pdf') ? (
+              {!reviewUrl ? (
+                <p role="status">
+                  {reviewUrl === "" ? "This document is unavailable." : "Loading document…"}
+                </p>
+              ) : documentModal.admissionLetterUrl.includes(".pdf") ? (
                 <iframe
                   src={reviewUrl}
                   className="w-full h-full rounded-xl bg-white"
@@ -294,30 +334,39 @@ export default function ClassAdminApprovalsPage() {
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-white/10 bg-white/[0.02] flex justify-end gap-3">
-               <a
-                  href={reviewUrl || undefined} aria-disabled={!reviewUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="h-10 px-4 rounded-[10px] text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-white/10 text-text-primary hover:bg-white/[0.09]"
-                >
-                  <Eye className="w-4 h-4" /> Open Original
-                </a>
-               <button
-                  onClick={() => { setRejectModal(documentModal); setDocumentModal(null); setRejectReason(""); setCustomReason(""); }}
-                  className="h-10 px-5 rounded-[10px] text-[14px] font-bold text-error transition-all bg-error/10 hover:bg-error/20"
-                >
-                  Reject
-                </button>
-                <button
-                  onClick={() => { handleApprove(documentModal); setDocumentModal(null); }}
-                  className="h-10 px-6 rounded-[10px] text-[14px] font-bold transition-all bg-success/20 text-success hover:bg-success/30"
-                >
-                  Approve
-                </button>
+            <div className="flex gap-3 flex-wrap justify-end">
+              <a
+                href={reviewUrl || undefined}
+                aria-disabled={!reviewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="h-10 px-4 rounded-[10px] text-[13px] font-medium flex items-center gap-2 transition-all bg-white/[0.05] border border-[var(--line)] text-text-primary hover:bg-white/[0.09]"
+              >
+                <Eye className="w-4 h-4" /> Open Original
+              </a>
+              <button
+                onClick={() => {
+                  setRejectModal(documentModal);
+                  setDocumentModal(null);
+                  setRejectReason("");
+                  setCustomReason("");
+                }}
+                className="h-10 px-5 rounded-[10px] text-[14px] font-bold text-error transition-all bg-error/10 hover:bg-error/20"
+              >
+                Reject
+              </button>
+              <button
+                onClick={() => {
+                  handleApprove(documentModal);
+                  setDocumentModal(null);
+                }}
+                className="h-10 px-6 rounded-[10px] text-[14px] font-bold transition-all bg-success/20 text-success hover:bg-success/30"
+              >
+                Approve
+              </button>
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
   );

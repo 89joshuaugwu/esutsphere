@@ -1,13 +1,14 @@
 "use client";
+import { Person, Sheet } from "@/components/ui/Workspace";
 import { accountFetch } from "@/lib/api-client";
 
 import { useState, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { X, Image as ImageIcon, Hash, Send, Loader2, Smile, FileText, LinkIcon, AtSign } from "lucide-react";
+import { X, Image as ImageIcon, Hash, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { suggestMembers, type MemberSuggestion } from "@/lib/api-client";
-type Suggestion = MemberSuggestion & {isSpecial?:boolean};
 import PrivacySelector, { PrivacyType } from "@/components/common/PrivacySelector";
+type Suggestion = MemberSuggestion & { isSpecial?: boolean };
 
 const MAX_CHARS = 500;
 
@@ -23,11 +24,11 @@ const CATEGORIES = [
 interface FeedComposerProps {
   isOpen: boolean;
   onClose: () => void;
-  onPost?: (post: { 
-    title?: string; 
-    content: string; 
-    category: string; 
-    tags: string[]; 
+  onPost?: (post: {
+    title?: string;
+    content: string;
+    category: string;
+    tags: string[];
     imageUrl?: string;
     privacy: string;
     allowedDepartments: string[];
@@ -51,12 +52,11 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Mentions
-  const [mentionQuery, setMentionQuery] = useState("");
+  const [, setMentionQuery] = useState("");
   const [mentionResults, setMentionResults] = useState<Suggestion[]>([]);
   const [showMentions, setShowMentions] = useState(false);
   const [cursorPos, setCursorPos] = useState(0);
 
-  const avatarUrl = user?.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || "anon"}`;
   const charCount = content.length;
   const canPost = (content.trim().length > 0 || imageUrl) && content.length <= MAX_CHARS;
 
@@ -71,7 +71,7 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
     }
   };
 
-  const removeTag = (t: string) => setTags(tags.filter(tag => tag !== t));
+  const removeTag = (t: string) => setTags(tags.filter((tag) => tag !== t));
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -92,20 +92,24 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
   };
 
   const handlePost = async () => {
-    if (!canPost) return;
+    if (!canPost || posting || uploadingImage) return;
+    if (privacy === "custom" && !allowedLevels.length && !allowedDepartments.length) {
+      toast.error("Choose a level or department.");
+      return;
+    }
     setPosting(true);
     try {
-      await onPost?.({ 
-        title: title.trim(), 
-        content, 
-        category, 
-        tags, 
-        imageUrl, 
-        privacy, 
-        allowedDepartments, 
-        allowedLevels 
+      await onPost?.({
+        title: title.trim(),
+        content,
+        category,
+        tags,
+        imageUrl,
+        privacy,
+        allowedDepartments,
+        allowedLevels,
       });
-      toast.success("Post published! 🎉");
+      toast.success("Post published.");
       setTitle("");
       setContent("");
       setCategory("");
@@ -142,7 +146,7 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
       setShowMentions(true);
       // Fetch users
       try {
-        const fetchedUsers = (await suggestMembers(qText)).slice(0,5);
+        const fetchedUsers = (await suggestMembers(qText)).slice(0, 5);
         if (el.selectionStart !== cursor || el.value !== val) return;
         const matches: Suggestion[] = [];
         if ("all".startsWith(qText)) {
@@ -151,7 +155,7 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
             username: "all",
             displayName: "📢 Mention Everyone",
             profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=all",
-            isSpecial: true
+            isSpecial: true,
           });
         }
         if ("class".startsWith(qText)) {
@@ -160,11 +164,14 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
             username: "class",
             displayName: "👥 Mention Class/Level",
             profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=class",
-            isSpecial: true
+            isSpecial: true,
           });
         }
 
-        setMentionResults([...matches, ...fetchedUsers.filter(u => u.username !== "all" && u.username !== "class")]);
+        setMentionResults([
+          ...matches,
+          ...fetchedUsers.filter((u) => u.username !== "all" && u.username !== "class"),
+        ]);
       } catch (err) {
         console.error(err);
       }
@@ -189,56 +196,26 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center"
-      style={{ background: "rgba(8,8,16,0.80)", backdropFilter: "blur(6px)" }}
-      onClick={onClose}
+    <Sheet
+      label="New campus post"
+      close={() => {
+        if (!posting) onClose();
+      }}
     >
-      <div
-        className="w-full sm:max-w-[540px] bg-bg-surface-2 rounded-t-[20px] sm:rounded-[20px] max-h-[85vh] overflow-y-auto"
-        style={{
-          border: "1px solid rgba(255,255,255,0.10)",
-          boxShadow: "0 -8px 40px rgba(0,0,0,0.5)",
-          animation: "card-enter 0.25s cubic-bezier(0.34,1.56,0.64,1) both",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-5 py-3.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-          <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:bg-white/[0.08] hover:text-text-primary transition-all">
-            <X className="w-5 h-5" />
-          </button>
-          <span className="text-[14px] font-bold text-text-primary">Create Post</span>
-          <button
-            onClick={handlePost}
-            disabled={!canPost || posting}
-            className="h-8 px-4 rounded-full text-[13px] font-bold text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-            style={{
-              background: canPost ? "linear-gradient(135deg, #5B52F2, #7168F5)" : "rgba(255,255,255,0.08)",
-              boxShadow: canPost ? "0 4px 14px rgba(91,82,242,0.4)" : "none",
-            }}
-          >
-            {posting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Post"}
-          </button>
-        </div>
-
-        {/* Compose Area */}
-        <div className="px-4 sm:px-5 py-4">
+      <div className="composer">
+        <div>
           <div className="flex gap-3">
-            <img
-              src={avatarUrl}
-              alt={user?.displayName || "User"}
-              className="w-10 h-10 rounded-full border border-white/10 object-cover shrink-0"
-            />
+            <Person name={user?.displayName || "Student"} src={user?.profilePicture} size={39} />
             <div className="flex-1 min-w-0 flex flex-col gap-2">
               <p className="text-[13px] font-semibold text-text-primary mb-1">{user?.displayName || "You"}</p>
-              
+
               {/* Optional Title */}
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Optional title..."
+                aria-label="Post title"
+                placeholder="Title (optional)"
                 className="w-full bg-transparent text-[16px] font-bold text-text-primary placeholder:text-text-disabled outline-hidden"
               />
 
@@ -249,7 +226,8 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
                   onChange={autoResize}
                   onClick={autoResize}
                   onKeyUp={autoResize}
-                  placeholder="What's happening on campus? Share updates, tips, or questions..."
+                  aria-label="Post content"
+                  placeholder="Ask a question or share a campus update…"
                   className="w-full bg-transparent text-[14px] text-text-primary placeholder:text-text-disabled resize-none outline-hidden leading-[22px] min-h-[60px]"
                   maxLength={MAX_CHARS + 50}
                   autoFocus
@@ -257,17 +235,24 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
 
                 {/* Mentions Dropdown */}
                 {showMentions && mentionResults.length > 0 && (
-                  <div className="absolute top-full left-0 mt-1 z-[100] w-[240px] bg-[#16162A] border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[200px] overflow-y-auto">
-                    {mentionResults.map(u => (
-                      <div 
+                  <div className="absolute top-full left-0 mt-1 z-[100] w-[240px] bg-bg-surface-2 border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[200px] overflow-y-auto">
+                    {mentionResults.map((u) => (
+                      <div
                         key={u.id}
                         onClick={() => handleMentionSelect(u.username)}
-                        className="flex items-center gap-3 px-3 py-2.5 hover:bg-white/[0.04] cursor-pointer transition-colors border-b border-white/[0.04] last:border-0"
+                        className="flex items-center gap-3 px-3 py-2.5 hover:bg-white/[0.04] cursor-pointer transition-colors border-b border-[var(--line)] last:border-0"
                       >
-                        <img src={u.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+                        <img
+                          src={
+                            u.profilePicture ||
+                            `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`
+                          }
+                          alt=""
+                          className="w-7 h-7 rounded-full object-cover shrink-0"
+                        />
                         <div className="min-w-0">
                           <p className="text-[13px] font-bold text-text-primary truncate">{u.displayName}</p>
-                          <p className="text-[11px] text-text-muted truncate">@{u.username}</p>
+                          <p className="text-xs text-text-muted truncate">@{u.username}</p>
                         </div>
                       </div>
                     ))}
@@ -277,16 +262,19 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
 
               {/* Image Preview */}
               {imageUrl && (
-                <div className="relative mt-2 rounded-xl overflow-hidden border border-white/[0.08]">
+                <div className="relative mt-2 rounded-xl overflow-hidden border border-[var(--line)]">
                   <img src={imageUrl} alt="Upload preview" className="w-full max-h-[300px] object-cover" />
-                  <button onClick={() => setImageUrl("")} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition-all">
+                  <button
+                    onClick={() => setImageUrl("")}
+                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition-all"
+                  >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               )}
 
               {/* Privacy Selector */}
-              <div className="mt-4 border-t border-white/[0.06] pt-4">
+              <div className="mt-4 border-t border-[var(--line)] pt-4">
                 <PrivacySelector
                   privacy={privacy}
                   onChangePrivacy={setPrivacy}
@@ -304,10 +292,17 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
           {/* Tags */}
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2 ml-[52px]">
-              {tags.map(t => (
-                <span key={t} className="flex items-center gap-1 text-[12px] font-semibold px-2 py-[3px] rounded-full bg-brand/10 text-brand-light border border-brand/20">
+              {tags.map((t) => (
+                <span
+                  key={t}
+                  className="flex items-center gap-1 text-[12px] font-semibold px-2 py-[3px] rounded-full bg-brand/10 text-brand-light border border-brand/20"
+                >
                   #{t}
-                  <button onClick={() => removeTag(t)} className="hover:text-white transition-colors">
+                  <button
+                    aria-label={"Remove " + t}
+                    onClick={() => removeTag(t)}
+                    className="hover:text-white transition-colors"
+                  >
                     <X className="w-3 h-3" />
                   </button>
                 </span>
@@ -319,9 +314,14 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
           {category && (
             <div className="flex items-center gap-1.5 mt-2 ml-[52px]">
               <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full bg-cyan/10 text-cyan border border-cyan/20">
-                {CATEGORIES.find(c => c.id === category)?.emoji} {CATEGORIES.find(c => c.id === category)?.label}
+                {CATEGORIES.find((c) => c.id === category)?.emoji}{" "}
+                {CATEGORIES.find((c) => c.id === category)?.label}
               </span>
-              <button onClick={() => setCategory("")} className="text-text-disabled hover:text-text-primary">
+              <button
+                aria-label="Clear category"
+                onClick={() => setCategory("")}
+                className="text-text-disabled hover:text-text-primary"
+              >
                 <X className="w-3 h-3" />
               </button>
             </div>
@@ -329,26 +329,37 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
         </div>
 
         {/* Bottom Tools */}
-        <div className="px-4 sm:px-5 py-3" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+        <div className="px-4 sm:px-5 py-3" style={{ borderTop: "1px solid var(--line)" }}>
           {/* Category Picker */}
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2.5 -mx-1 px-1">
-            <input type="file" id="feed-image-upload" className="hidden" accept="image/*" onChange={handleImageUpload} />
+          <div className="flex gap-1.5 flex-wrap pb-2.5 -mx-1 px-1">
+            <input
+              type="file"
+              id="feed-image-upload"
+              className="hidden"
+              accept="image/*"
+              onChange={handleImageUpload}
+            />
             <button
               onClick={() => document.getElementById("feed-image-upload")?.click()}
+              aria-label="Add an image"
               disabled={uploadingImage}
               className="shrink-0 flex items-center justify-center w-[30px] h-[30px] rounded-full bg-white/[0.04] text-text-muted hover:bg-white/[0.08] hover:text-text-primary transition-all disabled:opacity-50"
             >
-              {uploadingImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
+              {uploadingImage ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ImageIcon className="w-4 h-4" />
+              )}
             </button>
             <div className="w-px h-[20px] bg-white/[0.1] mx-1 my-auto shrink-0" />
-            {CATEGORIES.map(cat => (
+            {CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => setCategory(category === cat.id ? "" : cat.id)}
-                className={`shrink-0 flex items-center gap-1 px-2.5 py-[6px] rounded-full text-[11px] font-semibold transition-all ${
+                className={`shrink-0 flex items-center gap-1 px-2.5 py-[6px] rounded-full text-xs font-semibold transition-all ${
                   category === cat.id
                     ? "bg-brand/20 text-brand-light border border-brand/30"
-                    : "bg-white/[0.04] text-text-muted border border-white/[0.08] hover:bg-white/[0.08]"
+                    : "bg-white/[0.04] text-text-muted border border-[var(--line)] hover:bg-white/[0.08]"
                 }`}
               >
                 <span className="text-[13px]">{cat.emoji}</span>
@@ -359,10 +370,11 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
 
           {/* Tag Input + Char Count */}
           <div className="flex items-center gap-2 mt-2">
-            <div className="flex items-center gap-1.5 flex-1 bg-white/[0.04] border border-white/[0.08] rounded-full px-3 py-[6px]">
+            <div className="flex items-center gap-1.5 flex-1 bg-white/[0.04] border border-[var(--line)] rounded-full px-3 py-[6px]">
               <Hash className="w-3.5 h-3.5 text-text-disabled shrink-0" />
               <input
                 type="text"
+                aria-label="Post tag"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={handleAddTag}
@@ -371,14 +383,27 @@ export default function FeedComposer({ isOpen, onClose, onPost }: FeedComposerPr
                 className="flex-1 bg-transparent text-[12px] text-text-primary placeholder:text-text-disabled outline-hidden"
               />
             </div>
-            <span className={`text-[12px] font-semibold shrink-0 ${
-              charCount > MAX_CHARS ? "text-error" : charCount > MAX_CHARS * 0.9 ? "text-warning" : "text-text-disabled"
-            }`}>
+            <span
+              className={`text-[12px] font-semibold shrink-0 ${
+                charCount > MAX_CHARS
+                  ? "text-error"
+                  : charCount > MAX_CHARS * 0.9
+                    ? "text-warning"
+                    : "text-text-disabled"
+              }`}
+            >
               {charCount}/{MAX_CHARS}
             </span>
           </div>
         </div>
+        <button
+          className="ws-btn w-full mt-3"
+          disabled={!canPost || posting || uploadingImage}
+          onClick={handlePost}
+        >
+          {posting ? "Posting…" : "Publish post"}
+        </button>
       </div>
-    </div>
+    </Sheet>
   );
 }

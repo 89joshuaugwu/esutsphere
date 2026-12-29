@@ -1,154 +1,154 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Search, Bell, LogOut, Settings, User, LayoutDashboard, Shield } from "lucide-react";
-import { useAuth } from "@/hooks/useAuth";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Bell,
+  ChevronDown,
+  Search,
+  Settings,
+  LogOut,
+  UserRound,
+  LayoutDashboard,
+  Shield,
+  PenLine,
+  BookOpen,
+} from "lucide-react";
 import { ThemeButton } from "@/hooks/useTheme";
-import Logo from "@/components/ui/Logo";
+import { useAuth } from "@/hooks/useAuth";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
+import Logo from "@/components/ui/Logo";
+import { Person } from "@/components/ui/Workspace";
 
 export default function TopNav() {
-  const { user, firebaseUser, signOut } = useAuth();
-  const [showDropdown, setShowDropdown] = useState(false);
-  const [searchFocused, setSearchFocused] = useState(false);
-  const unreadCount = useUnreadNotifications();
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const { user, signOut } = useAuth();
+  const unread = useUnreadNotifications();
   const router = useRouter();
-
-  // Close dropdown on outside click
+  const path = usePathname();
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
+    function outside(e: PointerEvent) {
+      if (!area.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape" && open) {
+        setOpen(false);
+        trigger.current?.focus();
       }
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        const search = document.getElementById("campus-query");
+        if (search?.offsetWidth) search.focus();
+        else router.push("/search");
+      }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  const handleSignOut = async () => {
-    await signOut();
-    router.push("/login");
-  };
-
-  const avatarUrl = user?.profilePicture || firebaseUser?.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || "anon"}`;
-  const displayName = user?.displayName || firebaseUser?.displayName || "User";
-
+  }, [open, router]);
+  if (!user) return null;
+  const admin = user.role === "super_admin" ? "/admin" : user.role === "class_admin" ? "/class-admin" : "";
   return (
-    <header
-      className="fixed top-0 left-0 right-0 z-[100] h-[var(--nav-height)] w-full px-4 md:px-6 flex items-center gap-4 top-nav-glass"
-    >
-      {/* Logo */}
-      <Link href="/feed" className="flex items-center shrink-0">
-        <span className="hidden sm:block"><Logo variant="compact" size="sm" /></span>
-        <span className="sm:hidden"><Logo variant="icon-only" size="sm" /></span>
-      </Link>
-
+    <header className="ws-head">
+      <Logo href="/feed" size="sm" />
       <form
+        className="ws-find"
+        action="/search"
+        role="search"
         onSubmit={(e) => {
           e.preventDefault();
-          const q = (e.currentTarget.elements.namedItem("q") as HTMLInputElement).value;
-          if (q.trim()) router.push(`/search?q=${encodeURIComponent(q.trim())}`);
+          const text = String(new FormData(e.currentTarget).get("q") || "").trim();
+          if (text) router.push("/search?q=" + encodeURIComponent(text));
         }}
-        className="flex-1 min-w-0 max-w-[440px] mx-auto relative flex"
       >
-        <Search className="w-[15px] h-[15px] text-text-disabled absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search size={18} />
         <input
-          type="text"
-          name="q" aria-label="Search AcadeSphere"
-          placeholder="Search..."
-          onFocus={() => setSearchFocused(true)}
-          onBlur={() => setSearchFocused(false)}
-          className={`w-full h-[38px] bg-white/[0.05] border border-white/[0.08] rounded-[10px] pl-[38px] pr-3.5 text-text-primary text-[13px] outline-hidden transition-all duration-200 placeholder:text-text-disabled ${
-            searchFocused
-              ? "border-brand/50 shadow-[0_0_0_3px_rgba(91,82,242,0.12)] bg-brand/[0.04]"
-              : ""
-          }`}
+          key={path}
+          id="campus-query"
+          name="q"
+          type="search"
+          aria-label="Search campus"
+          placeholder="Search people, notes and posts"
+          maxLength={120}
+          required
         />
+        <kbd>Ctrl K</kbd>
       </form>
-
-      {/* Right Side */}
-      <div className="flex items-center gap-1 md:gap-2.5 ml-auto"><ThemeButton />
-
-        {/* Admin Link (Mobile Only) */}
-        {(user?.role === 'super_admin' || user?.role === 'class_admin') && (
-          <Link
-            href={user.role === 'class_admin' ? '/class-admin' : '/admin'}
-            className="md:hidden relative w-[38px] h-[38px] rounded-[9px] flex items-center justify-center text-text-muted hover:bg-white/[0.06] hover:text-text-primary transition-all border border-transparent hover:border-white/[0.08]"
-          >
-            <Shield className="w-[18px] h-[18px] text-brand-light" />
-          </Link>
-        )}
-
-        {/* Notification bell (Desktop Only since mobile has it in bottom bar) */}
-        <Link
-          href="/notifications"
-          className="hidden md:flex relative w-[38px] h-[38px] rounded-[9px] items-center justify-center text-text-muted hover:bg-white/[0.06] hover:text-text-primary transition-all border border-transparent hover:border-white/[0.08]"
-        >
-          <Bell className="w-[18px] h-[18px]" />
-          {/* Unread badge */}
-          {unreadCount > 0 && (
-            <span
-              className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand border-2 border-[#080810] flex items-center justify-center text-[10px] font-bold text-white shadow-sm"
-              style={{ animation: "pop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)" }}
-            >
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </span>
-          )}
+      <div className="ws-actions">
+        <Link href="/search" aria-label="Search campus" className="ws-circle mobile-find">
+          <Search size={20} />
         </Link>
-
-        {/* User avatar + dropdown */}
-        <div className="relative" ref={dropdownRef}>
+        <ThemeButton />
+        <Link
+          className="ws-circle ws-alert"
+          href="/notifications"
+          aria-label={`Notifications, ${unread} unread`}
+        >
+          <Bell size={20} />
+          {unread > 0 && <sup>{unread > 99 ? "99+" : unread}</sup>}
+        </Link>
+        <div
+          className="relative"
+          ref={area}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+          }}
+        >
           <button
-            onClick={() => setShowDropdown(!showDropdown)}
-            className="w-9 h-9 rounded-full border-2 border-brand/40 overflow-hidden cursor-pointer hover:border-brand-light transition-[border-color] focus:outline-none"
+            className="account-key"
+            aria-label="Account menu"
+            aria-expanded={open}
+            ref={trigger}
+            onClick={() => setOpen(!open)}
           >
-            <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+            <Person name={user.displayName || user.username} src={user.profilePicture} size={35} />
+            <ChevronDown size={15} />
           </button>
-
-          {/* Dropdown */}
-          {showDropdown && (
-            <div
-              className="absolute top-[calc(100%+8px)] right-0 w-[220px] bg-bg-surface-3 border border-white/[0.12] rounded-[14px] overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.6)] z-50"
-              style={{ animation: "card-enter 0.15s ease both" }}
-            >
-              {/* User info header */}
-              <div className="px-4 py-3.5 border-b border-white/[0.06]">
-                <p className="text-sm font-bold text-text-primary truncate">{displayName}</p>
-                <p className="text-xs text-text-disabled truncate">@{user?.username || "user"}</p>
+          {open && (
+            <nav className="account-card" aria-label="Account" onClick={() => setOpen(false)}>
+              <div>
+                <strong>{user.displayName}</strong>
+                <p>@{user.username}</p>
               </div>
-
-              {/* Menu items */}
-              <div className="py-1.5">
-                {[
-                  { label: "My Profile", icon: User, href: `/profile/${user?.username || "me"}` },
-                  { label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
-                  { label: "Settings", icon: Settings, href: "/dashboard?tab=settings" },
-                ].map(item => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setShowDropdown(false)}
-                    className="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-text-muted hover:bg-white/[0.05] hover:text-text-primary transition-all"
-                  >
-                    <item.icon className="w-4 h-4" />
-                    {item.label}
-                  </Link>
-                ))}
-              </div>
-
-              {/* Sign out */}
-              <div className="border-t border-white/[0.06] py-1.5">
-                <button
-                  onClick={handleSignOut}
-                  className="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium text-error hover:bg-error/[0.08] transition-all w-full text-left"
-                >
-                  <LogOut className="w-4 h-4" />
-                  Sign Out
-                </button>
-              </div>
-            </div>
+              <Link href={`/profile/${user.username}`}>
+                <UserRound /> My profile
+              </Link>
+              <Link href="/dashboard">
+                <LayoutDashboard />
+                Dashboard
+              </Link>
+              <Link href="/blog/write">
+                <PenLine /> Write an article
+              </Link>
+              <Link href="/dashboard?tab=bookmarks">
+                <BookOpen />
+                Saved resources
+              </Link>
+              <Link href="/dashboard?tab=settings">
+                <Settings />
+                Settings
+              </Link>
+              {admin && (
+                <Link href={admin}>
+                  <Shield />
+                  Administration
+                </Link>
+              )}
+              <button
+                onClick={async () => {
+                  await signOut();
+                  router.replace("/login");
+                }}
+              >
+                <LogOut />
+                Sign out
+              </button>
+            </nav>
           )}
         </div>
       </div>

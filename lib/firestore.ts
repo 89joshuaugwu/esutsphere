@@ -1,5 +1,5 @@
 import { accountFetch } from "@/lib/api-client";
-import { db } from '@/lib/firebase';
+import { db } from "@/lib/firebase";
 import {
   collection,
   doc,
@@ -18,9 +18,8 @@ import {
   serverTimestamp,
   writeBatch,
   DocumentSnapshot,
-  Timestamp,
   QueryConstraint,
-} from 'firebase/firestore';
+} from "firebase/firestore";
 import type {
   User,
   Document,
@@ -28,48 +27,69 @@ import type {
   Comment,
   Reaction,
   ReactionType,
-  Follow,
   Bookmark,
   Notification,
   Report,
   DocumentFilters,
   SearchRecord,
-} from '@/types';
+} from "@/types";
 
 // ─── USERS ───────────────────────────────────────────────────────
 
 export async function getUserByUid(uid: string): Promise<User | null> {
   try {
-    const snap = await getDoc(doc(db, 'users', uid));
+    const snap = await getDoc(doc(db, "users", uid));
     return snap.exists() ? (snap.data() as User) : null;
   } catch (error) {
-    console.error('Error fetching user:', error);
+    console.error("Error fetching user:", error);
     return null;
   }
 }
 
-export type MemberProfile = Pick<User,"uid" | "username" | "displayName" | "profilePicture" | "bio" | "socials" | "coverPhoto" |
-  "department" | "currentLevel" | "points" | "badges" | "isVerified" | "followersCount" | "followingCount" | "postsCount" |
-  "feedsCount" | "uploadsCount" | "totalDownloads"> & {createdAt?: {seconds:number}};
+export type MemberProfile = Pick<
+  User,
+  | "uid"
+  | "username"
+  | "displayName"
+  | "profilePicture"
+  | "bio"
+  | "socials"
+  | "coverPhoto"
+  | "department"
+  | "currentLevel"
+  | "points"
+  | "badges"
+  | "isVerified"
+  | "followersCount"
+  | "followingCount"
+  | "postsCount"
+  | "feedsCount"
+  | "uploadsCount"
+  | "totalDownloads"
+> & { createdAt?: { seconds: number } };
 
-async function profileRequest(username:string,available:boolean) {
-  return accountFetch("/api/profile",{method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({username,available})});
+async function profileRequest(username: string, available: boolean) {
+  return accountFetch("/api/profile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, available }),
+  });
 }
 
-export async function getUserByUsername(username:string):Promise<MemberProfile | null> {
-  const result = await profileRequest(username,false);
+export async function getUserByUsername(username: string): Promise<MemberProfile | null> {
+  const result = await profileRequest(username, false);
   return result.ok ? result.json() : null;
 }
 
-export async function checkUsernameAvailable(username:string):Promise<boolean> {
-  const result = await profileRequest(username,true);
+export async function checkUsernameAvailable(username: string): Promise<boolean> {
+  const result = await profileRequest(username, true);
   if (!result.ok) throw new Error("Could not check username.");
   return (await result.json()).available === true;
 }
 
 export async function createUserDoc(uid: string, data: Partial<User>): Promise<void> {
   try {
-    await setDoc(doc(db, 'users', uid), {
+    await setDoc(doc(db, "users", uid), {
       ...data,
       uid,
       followersCount: 0,
@@ -85,19 +105,19 @@ export async function createUserDoc(uid: string, data: Partial<User>): Promise<v
       lastActiveAt: serverTimestamp(),
     });
   } catch (error) {
-    console.error('Error creating user doc:', error);
+    console.error("Error creating user doc:", error);
     throw error;
   }
 }
 
 export async function updateUserDoc(uid: string, data: Partial<User>): Promise<void> {
   try {
-    await updateDoc(doc(db, 'users', uid), {
+    await updateDoc(doc(db, "users", uid), {
       ...data,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    console.error('Error updating user:', error);
+    console.error("Error updating user:", error);
     throw error;
   }
 }
@@ -107,47 +127,49 @@ export async function updateUserDoc(uid: string, data: Partial<User>): Promise<v
 export async function getDocuments(
   filters: DocumentFilters,
   lastDoc?: DocumentSnapshot,
-  pageSize = 18
+  pageSize = 18,
 ): Promise<{ docs: Document[]; lastDoc: DocumentSnapshot | null }> {
   try {
     const constraints: QueryConstraint[] = [
-      where('isApproved', '==', true),
-      orderBy(filters.sortBy, 'desc'),
+      where("isApproved", "==", true),
+      orderBy(filters.sortBy, "desc"),
       limit(pageSize),
     ];
 
-    if (filters.contentType) constraints.push(where('contentType', '==', filters.contentType));
-    if (filters.department) constraints.push(where('department', '==', filters.department));
-    if (filters.level) constraints.push(where('level', '==', filters.level));
-    if (filters.isLecturerUpload) constraints.push(where('isLecturerUpload', '==', true));
+    if (filters.contentType) constraints.push(where("contentType", "==", filters.contentType));
+    if (filters.department) constraints.push(where("department", "==", filters.department));
+    if (filters.level) constraints.push(where("level", "==", filters.level));
+    if (filters.isLecturerUpload) constraints.push(where("isLecturerUpload", "==", true));
     if (lastDoc) constraints.push(startAfter(lastDoc));
 
-    const q = query(collection(db, 'documents'), ...constraints);
+    const q = query(collection(db, "documents"), ...constraints);
     const snap = await getDocs(q);
 
     return {
-      docs: snap.docs.map(d => ({ id: d.id, ...d.data() } as Document)),
+      docs: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Document),
       lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
     };
   } catch (error) {
-    console.error('Error fetching documents:', error);
+    console.error("Error fetching documents:", error);
     return { docs: [], lastDoc: null };
   }
 }
 
 export async function getDocumentById(docId: string): Promise<Document | null> {
   try {
-    const snap = await getDoc(doc(db, 'documents', docId));
+    const snap = await getDoc(doc(db, "documents", docId));
     return snap.exists() ? ({ id: snap.id, ...snap.data() } as Document) : null;
   } catch (error) {
-    console.error('Error fetching document:', error);
+    console.error("Error fetching document:", error);
     return null;
   }
 }
 
-export async function createDocument(data: Omit<Document, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+export async function createDocument(
+  data: Omit<Document, "id" | "createdAt" | "updatedAt">,
+): Promise<string> {
   try {
-    const docRef = await addDoc(collection(db, 'documents'), {
+    const docRef = await addDoc(collection(db, "documents"), {
       ...data,
       viewCount: 0,
       downloadCount: 0,
@@ -161,32 +183,32 @@ export async function createDocument(data: Omit<Document, 'id' | 'createdAt' | '
       updatedAt: serverTimestamp(),
     });
     // Update uploader's upload count
-    await updateDoc(doc(db, 'users', data.uploaderId), {
+    await updateDoc(doc(db, "users", data.uploaderId), {
       uploadsCount: increment(1),
     });
     return docRef.id;
   } catch (error) {
-    console.error('Error creating document:', error);
+    console.error("Error creating document:", error);
     throw error;
   }
 }
 
 export async function incrementDocView(docId: string): Promise<void> {
   try {
-    await updateDoc(doc(db, 'documents', docId), { viewCount: increment(1) });
+    await updateDoc(doc(db, "documents", docId), { viewCount: increment(1) });
   } catch (error) {
-    console.error('Error incrementing view:', error);
+    console.error("Error incrementing view:", error);
   }
 }
 
 export async function incrementDocDownload(docId: string, uploaderId: string): Promise<void> {
   try {
     const batch = writeBatch(db);
-    batch.update(doc(db, 'documents', docId), { downloadCount: increment(1) });
-    batch.update(doc(db, 'users', uploaderId), { totalDownloads: increment(1) });
+    batch.update(doc(db, "documents", docId), { downloadCount: increment(1) });
+    batch.update(doc(db, "users", uploaderId), { totalDownloads: increment(1) });
     await batch.commit();
   } catch (error) {
-    console.error('Error incrementing download:', error);
+    console.error("Error incrementing download:", error);
   }
 }
 
@@ -194,42 +216,42 @@ export async function incrementDocDownload(docId: string, uploaderId: string): P
 
 export async function getPosts(
   lastDoc?: DocumentSnapshot,
-  pageSize = 20
+  pageSize = 20,
 ): Promise<{ posts: Post[]; lastDoc: DocumentSnapshot | null }> {
   try {
     const constraints: QueryConstraint[] = [
-      where('isPublished', '==', true),
-      orderBy('publishedAt', 'desc'),
+      where("isPublished", "==", true),
+      orderBy("publishedAt", "desc"),
       limit(pageSize),
     ];
     if (lastDoc) constraints.push(startAfter(lastDoc));
 
-    const q = query(collection(db, 'posts'), ...constraints);
+    const q = query(collection(db, "posts"), ...constraints);
     const snap = await getDocs(q);
     return {
-      posts: snap.docs.map(d => ({ id: d.id, ...d.data() } as Post)),
+      posts: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Post),
       lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
     };
   } catch (error) {
-    console.error('Error fetching posts:', error);
+    console.error("Error fetching posts:", error);
     return { posts: [], lastDoc: null };
   }
 }
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
   try {
-    const q = query(collection(db, 'posts'), where('slug', '==', slug), limit(1));
+    const q = query(collection(db, "posts"), where("slug", "==", slug), limit(1));
     const snap = await getDocs(q);
     return snap.empty ? null : ({ id: snap.docs[0].id, ...snap.docs[0].data() } as Post);
   } catch (error) {
-    console.error('Error fetching post:', error);
+    console.error("Error fetching post:", error);
     return null;
   }
 }
 
-export async function createPost(data: Omit<Post, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+export async function createPost(data: Omit<Post, "id" | "createdAt" | "updatedAt">): Promise<string> {
   try {
-    const docRef = await addDoc(collection(db, 'posts'), {
+    const docRef = await addDoc(collection(db, "posts"), {
       ...data,
       likesCount: 0,
       commentsCount: 0,
@@ -241,7 +263,7 @@ export async function createPost(data: Omit<Post, 'id' | 'createdAt' | 'updatedA
     });
     return docRef.id;
   } catch (error) {
-    console.error('Error creating post:', error);
+    console.error("Error creating post:", error);
     throw error;
   }
 }
@@ -251,14 +273,14 @@ export async function createPost(data: Omit<Post, 'id' | 'createdAt' | 'updatedA
 export async function toggleReaction(
   userId: string,
   targetId: string,
-  targetType: 'document' | 'post',
-  reactionType: ReactionType
+  targetType: "document" | "post",
+  reactionType: ReactionType,
 ): Promise<boolean> {
   try {
     const reactionId = `${userId}_${targetId}_${reactionType}`;
-    const reactionRef = doc(db, 'reactions', reactionId);
+    const reactionRef = doc(db, "reactions", reactionId);
     const existing = await getDoc(reactionRef);
-    const targetRef = doc(db, targetType === 'document' ? 'documents' : 'posts', targetId);
+    const targetRef = doc(db, targetType === "document" ? "documents" : "posts", targetId);
 
     if (existing.exists()) {
       await deleteDoc(reactionRef);
@@ -282,10 +304,10 @@ export async function toggleReaction(
         const authorId = targetData.authorId || targetData.uploaderId;
         if (authorId && authorId !== userId) {
           triggerNotification({
-            type: 'reaction',
+            type: "reaction",
             recipientId: authorId,
             senderId: userId,
-            message: `reacted ${reactionType} to your ${targetType === 'document' ? 'document' : 'post'}.`,
+            message: `reacted ${reactionType} to your ${targetType === "document" ? "document" : "post"}.`,
             targetId,
             targetType,
             data: { reactionType },
@@ -296,14 +318,14 @@ export async function toggleReaction(
       return true;
     }
   } catch (error) {
-    console.error('Error toggling reaction:', error);
+    console.error("Error toggling reaction:", error);
     throw error;
   }
 }
 
 export async function getUserReactions(
   userId: string,
-  targetIds: string[]
+  targetIds: string[],
 ): Promise<Record<string, ReactionType>> {
   try {
     if (targetIds.length === 0) return {};
@@ -312,55 +334,54 @@ export async function getUserReactions(
 
     for (const chunk of chunks) {
       const q = query(
-        collection(db, 'reactions'),
-        where('userId', '==', userId),
-        where('targetId', 'in', chunk)
+        collection(db, "reactions"),
+        where("userId", "==", userId),
+        where("targetId", "in", chunk),
       );
       const snap = await getDocs(q);
-      snap.docs.forEach(d => {
+      snap.docs.forEach((d) => {
         const data = d.data() as Reaction;
         results[data.targetId] = data.reactionType;
       });
     }
     return results;
   } catch (error) {
-    console.error('Error fetching user reactions:', error);
+    console.error("Error fetching user reactions:", error);
     return {};
   }
 }
 
 // ─── COMMENTS ────────────────────────────────────────────────────
 
-export async function getComments(
-  targetId: string,
-  targetType: 'document' | 'post'
-): Promise<Comment[]> {
+export async function getComments(targetId: string, targetType: "document" | "post"): Promise<Comment[]> {
   try {
     const q = query(
-      collection(db, 'comments'),
-      where('targetId', '==', targetId),
-      where('targetType', '==', targetType),
-      where('isDeleted', '==', false),
-      orderBy('createdAt', 'asc')
+      collection(db, "comments"),
+      where("targetId", "==", targetId),
+      where("targetType", "==", targetType),
+      where("isDeleted", "==", false),
+      orderBy("createdAt", "asc"),
     );
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Comment));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Comment);
   } catch (error) {
-    console.error('Error fetching comments:', error);
+    console.error("Error fetching comments:", error);
     return [];
   }
 }
 
-export async function addComment(data: Omit<Comment, 'id' | 'createdAt' | 'likesCount' | 'isDeleted'>): Promise<string> {
+export async function addComment(
+  data: Omit<Comment, "id" | "createdAt" | "likesCount" | "isDeleted">,
+): Promise<string> {
   try {
-    const docRef = await addDoc(collection(db, 'comments'), {
+    const docRef = await addDoc(collection(db, "comments"), {
       ...data,
       likesCount: 0,
       isDeleted: false,
       createdAt: serverTimestamp(),
     });
     // Increment comment count on target
-    const targetCollection = data.targetType === 'document' ? 'documents' : 'posts';
+    const targetCollection = data.targetType === "document" ? "documents" : "posts";
     const targetRef = doc(db, targetCollection, data.targetId);
     await updateDoc(targetRef, {
       commentsCount: increment(1),
@@ -373,10 +394,10 @@ export async function addComment(data: Omit<Comment, 'id' | 'createdAt' | 'likes
       const authorId = targetData.authorId || targetData.uploaderId;
       if (authorId && authorId !== data.authorId) {
         triggerNotification({
-          type: 'comment',
+          type: "comment",
           recipientId: authorId,
           senderId: data.authorId,
-          message: `commented on your ${data.targetType === 'document' ? 'document' : 'post'}.`,
+          message: `commented on your ${data.targetType === "document" ? "document" : "post"}.`,
           targetId: data.targetId,
           targetType: data.targetType,
         });
@@ -387,20 +408,19 @@ export async function addComment(data: Omit<Comment, 'id' | 'createdAt' | 'likes
     if (data.content) {
       const mentionRegex = /@([a-zA-Z0-9_]+)/g;
       const matches = [...data.content.matchAll(mentionRegex)];
-      const usernames = [...new Set(matches.map(match => match[1]))];
-      
+      const usernames = [...new Set(matches.map((match) => match[1]))];
+
       for (const username of usernames) {
-        const userQ = query(collection(db, 'users'), where('username', '==', username), limit(1));
+        const userQ = query(collection(db, "users"), where("username", "==", username), limit(1));
         const userSnap = await getDocs(userQ);
         if (!userSnap.empty) {
-          const mentionedUser = userSnap.docs[0].data() as User;
           const mentionedUid = userSnap.docs[0].id;
           if (mentionedUid !== data.authorId) {
             triggerNotification({
-              type: 'mention',
+              type: "mention",
               recipientId: mentionedUid,
               senderId: data.authorId,
-              message: `mentioned you in a comment on a ${data.targetType === 'document' ? 'document' : 'post'}.`,
+              message: `mentioned you in a comment on a ${data.targetType === "document" ? "document" : "post"}.`,
               targetId: data.targetId,
               targetType: data.targetType,
             });
@@ -411,7 +431,7 @@ export async function addComment(data: Omit<Comment, 'id' | 'createdAt' | 'likes
 
     return docRef.id;
   } catch (error) {
-    console.error('Error adding comment:', error);
+    console.error("Error adding comment:", error);
     throw error;
   }
 }
@@ -421,14 +441,14 @@ export async function addComment(data: Omit<Comment, 'id' | 'createdAt' | 'likes
 export async function toggleFollow(followerId: string, followingId: string): Promise<boolean> {
   try {
     const followId = `${followerId}_${followingId}`;
-    const followRef = doc(db, 'follows', followId);
+    const followRef = doc(db, "follows", followId);
     const existing = await getDoc(followRef);
     const batch = writeBatch(db);
 
     if (existing.exists()) {
       batch.delete(followRef);
-      batch.update(doc(db, 'users', followerId), { followingCount: increment(-1) });
-      batch.update(doc(db, 'users', followingId), { followersCount: increment(-1) });
+      batch.update(doc(db, "users", followerId), { followingCount: increment(-1) });
+      batch.update(doc(db, "users", followingId), { followersCount: increment(-1) });
       await batch.commit();
       return false;
     } else {
@@ -438,39 +458,39 @@ export async function toggleFollow(followerId: string, followingId: string): Pro
         followingId,
         createdAt: serverTimestamp(),
       });
-      batch.update(doc(db, 'users', followerId), { followingCount: increment(1) });
-      batch.update(doc(db, 'users', followingId), { followersCount: increment(1) });
+      batch.update(doc(db, "users", followerId), { followingCount: increment(1) });
+      batch.update(doc(db, "users", followingId), { followersCount: increment(1) });
       await batch.commit();
 
       // Trigger Notification
       try {
-        const followerDoc = await getDoc(doc(db, 'users', followerId));
+        const followerDoc = await getDoc(doc(db, "users", followerId));
         const followerData = followerDoc.exists() ? followerDoc.data() : null;
-        accountFetch('/api/notifications/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        accountFetch("/api/notifications/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            type: 'new_follower',
+            type: "new_follower",
             recipientId: followingId,
             senderId: followerId,
-            senderName: followerData?.displayName || followerData?.username || 'Someone',
-            senderAvatar: followerData?.profilePicture || '',
-            message: 'started following your profile.',
+            senderName: followerData?.displayName || followerData?.username || "Someone",
+            senderAvatar: followerData?.profilePicture || "",
+            message: "started following your profile.",
             targetId: followerId,
-            targetType: 'user',
+            targetType: "user",
             data: {
-              senderUsername: followerData?.username || '',
-            }
+              senderUsername: followerData?.username || "",
+            },
           }),
-        }).catch(err => console.error('Failed to send follow notification:', err));
+        }).catch((err) => console.error("Failed to send follow notification:", err));
       } catch (err) {
-        console.error('Error sending follow notification:', err);
+        console.error("Error sending follow notification:", err);
       }
 
       return true;
     }
   } catch (error) {
-    console.error('Error toggling follow:', error);
+    console.error("Error toggling follow:", error);
     throw error;
   }
 }
@@ -478,10 +498,10 @@ export async function toggleFollow(followerId: string, followingId: string): Pro
 export async function isFollowing(followerId: string, followingId: string): Promise<boolean> {
   try {
     const followId = `${followerId}_${followingId}`;
-    const snap = await getDoc(doc(db, 'follows', followId));
+    const snap = await getDoc(doc(db, "follows", followId));
     return snap.exists();
   } catch (error) {
-    console.error('Error checking follow:', error);
+    console.error("Error checking follow:", error);
     return false;
   }
 }
@@ -492,11 +512,11 @@ export async function toggleSubscription(
   subscriberId: string,
   targetId: string,
   currentlySub: boolean,
-  notifyOn?: { uploads: boolean; blogPosts: boolean }
+  notifyOn?: { uploads: boolean; blogPosts: boolean },
 ) {
   try {
     const subId = `${subscriberId}_${targetId}`;
-    const subRef = doc(db, 'subscriptions', subId);
+    const subRef = doc(db, "subscriptions", subId);
     const batch = writeBatch(db);
 
     if (currentlySub) {
@@ -510,10 +530,10 @@ export async function toggleSubscription(
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      
+
       // Ensure they also follow this user
       const followId = `${subscriberId}_${targetId}`;
-      const followRef = doc(db, 'follows', followId);
+      const followRef = doc(db, "follows", followId);
       const followSnap = await getDoc(followRef);
       if (!followSnap.exists()) {
         batch.set(followRef, {
@@ -522,14 +542,14 @@ export async function toggleSubscription(
           followingId: targetId,
           createdAt: serverTimestamp(),
         });
-        batch.update(doc(db, 'users', subscriberId), { followingCount: increment(1) });
-        batch.update(doc(db, 'users', targetId), { followersCount: increment(1) });
+        batch.update(doc(db, "users", subscriberId), { followingCount: increment(1) });
+        batch.update(doc(db, "users", targetId), { followersCount: increment(1) });
       }
     }
 
     await batch.commit();
   } catch (error) {
-    console.error('Error toggling subscription:', error);
+    console.error("Error toggling subscription:", error);
     throw error;
   }
 }
@@ -537,7 +557,7 @@ export async function toggleSubscription(
 export async function getSubscription(subscriberId: string, targetId: string) {
   try {
     const subId = `${subscriberId}_${targetId}`;
-    const snap = await getDoc(doc(db, 'subscriptions', subId));
+    const snap = await getDoc(doc(db, "subscriptions", subId));
     if (snap.exists()) {
       return snap.data() as {
         id: string;
@@ -548,7 +568,7 @@ export async function getSubscription(subscriberId: string, targetId: string) {
     }
     return null;
   } catch (error) {
-    console.error('Error getting subscription:', error);
+    console.error("Error getting subscription:", error);
     return null;
   }
 }
@@ -556,31 +576,31 @@ export async function getSubscription(subscriberId: string, targetId: string) {
 export async function updateSubscriptionPrefs(
   subscriberId: string,
   targetId: string,
-  notifyOn: { uploads: boolean; blogPosts: boolean }
+  notifyOn: { uploads: boolean; blogPosts: boolean },
 ) {
   try {
     const subId = `${subscriberId}_${targetId}`;
-    await updateDoc(doc(db, 'subscriptions', subId), {
+    await updateDoc(doc(db, "subscriptions", subId), {
       notifyOn,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    console.error('Error updating subscription preferences:', error);
+    console.error("Error updating subscription preferences:", error);
     throw error;
   }
 }
 
-export async function getSubscribers(targetId: string, contentType: 'uploads' | 'blogPosts') {
+export async function getSubscribers(targetId: string, contentType: "uploads" | "blogPosts") {
   try {
     const q = query(
-      collection(db, 'subscriptions'),
-      where('targetId', '==', targetId),
-      where(`notifyOn.${contentType}`, '==', true)
+      collection(db, "subscriptions"),
+      where("targetId", "==", targetId),
+      where(`notifyOn.${contentType}`, "==", true),
     );
     const snap = await getDocs(q);
-    return snap.docs.map(d => d.data().subscriberId as string);
+    return snap.docs.map((d) => d.data().subscriberId as string);
   } catch (error) {
-    console.error('Error getting subscribers:', error);
+    console.error("Error getting subscribers:", error);
     return [];
   }
 }
@@ -589,26 +609,26 @@ export async function notifySubscribersOfUpload(
   uploaderId: string,
   uploaderName: string,
   docId: string,
-  docTitle: string
+  docTitle: string,
 ) {
   try {
-    const subscriberIds = await getSubscribers(uploaderId, 'uploads');
+    const subscriberIds = await getSubscribers(uploaderId, "uploads");
     if (subscriberIds.length === 0) return;
 
     const sender = await getUserByUid(uploaderId);
     if (!sender) return;
 
-    await accountFetch('/api/notifications/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    await accountFetch("/api/notifications/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        type: 'subscribed_upload',
+        type: "subscribed_upload",
         recipientId: subscriberIds,
         senderId: uploaderId,
         senderName: uploaderName,
         senderAvatar: sender.profilePicture || "",
         targetId: docId,
-        targetType: 'document',
+        targetType: "document",
         message: `uploaded a new document: "${docTitle}"`,
         data: { docTitle },
       }),
@@ -622,26 +642,26 @@ export async function notifySubscribersOfPost(
   authorId: string,
   authorName: string,
   postId: string,
-  postTitle: string
+  postTitle: string,
 ) {
   try {
-    const subscriberIds = await getSubscribers(authorId, 'blogPosts');
+    const subscriberIds = await getSubscribers(authorId, "blogPosts");
     if (subscriberIds.length === 0) return;
 
     const sender = await getUserByUid(authorId);
     if (!sender) return;
 
-    await accountFetch('/api/notifications/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    await accountFetch("/api/notifications/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        type: 'subscribed_post',
+        type: "subscribed_post",
         recipientId: subscriberIds,
         senderId: authorId,
         senderName: authorName,
         senderAvatar: sender.profilePicture || "",
         targetId: postId,
-        targetType: 'post',
+        targetType: "post",
         message: `published a new blog post: "${postTitle}"`,
         data: { postTitle },
       }),
@@ -656,13 +676,13 @@ export async function notifySubscribersOfPost(
 export async function toggleBookmark(
   userId: string,
   targetId: string,
-  targetType: 'document' | 'post'
+  targetType: "document" | "post",
 ): Promise<boolean> {
   try {
     const bookmarkId = `${userId}_${targetId}`;
-    const bookmarkRef = doc(db, 'bookmarks', bookmarkId);
+    const bookmarkRef = doc(db, "bookmarks", bookmarkId);
     const existing = await getDoc(bookmarkRef);
-    const targetCollection = targetType === 'document' ? 'documents' : 'posts';
+    const targetCollection = targetType === "document" ? "documents" : "posts";
 
     if (existing.exists()) {
       await deleteDoc(bookmarkRef);
@@ -680,24 +700,24 @@ export async function toggleBookmark(
       return true;
     }
   } catch (error) {
-    console.error('Error toggling bookmark:', error);
+    console.error("Error toggling bookmark:", error);
     throw error;
   }
 }
 
 export async function getUserBookmarks(
   userId: string,
-  targetType?: 'document' | 'post'
+  targetType?: "document" | "post",
 ): Promise<Bookmark[]> {
   try {
-    const constraints: QueryConstraint[] = [where('userId', '==', userId), orderBy('createdAt', 'desc')];
-    if (targetType) constraints.push(where('targetType', '==', targetType));
+    const constraints: QueryConstraint[] = [where("userId", "==", userId), orderBy("createdAt", "desc")];
+    if (targetType) constraints.push(where("targetType", "==", targetType));
 
-    const q = query(collection(db, 'bookmarks'), ...constraints);
+    const q = query(collection(db, "bookmarks"), ...constraints);
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as Bookmark));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Bookmark);
   } catch (error) {
-    console.error('Error fetching bookmarks:', error);
+    console.error("Error fetching bookmarks:", error);
     return [];
   }
 }
@@ -714,10 +734,10 @@ async function triggerNotification(opts: {
   try {
     const sender = await getUserByUid(opts.senderId);
     if (!sender) return;
-    
-    await accountFetch('/api/notifications/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+
+    await accountFetch("/api/notifications/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: opts.type,
         recipientId: opts.recipientId,
@@ -743,64 +763,64 @@ async function triggerNotification(opts: {
 export async function getNotifications(
   recipientId: string,
   pageSize = 30,
-  lastDoc?: DocumentSnapshot
+  lastDoc?: DocumentSnapshot,
 ): Promise<{ notifications: Notification[]; lastDoc: DocumentSnapshot | null }> {
   try {
     const constraints: QueryConstraint[] = [
-      where('recipientId', '==', recipientId),
-      orderBy('createdAt', 'desc'),
+      where("recipientId", "==", recipientId),
+      orderBy("createdAt", "desc"),
       limit(pageSize),
     ];
     if (lastDoc) constraints.push(startAfter(lastDoc));
 
-    const q = query(collection(db, 'notifications'), ...constraints);
+    const q = query(collection(db, "notifications"), ...constraints);
     const snap = await getDocs(q);
     return {
-      notifications: snap.docs.map(d => ({ id: d.id, ...d.data() } as Notification)),
+      notifications: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Notification),
       lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
     };
   } catch (error) {
-    console.error('Error fetching notifications:', error);
+    console.error("Error fetching notifications:", error);
     return { notifications: [], lastDoc: null };
   }
 }
 
 export async function markNotificationRead(notifId: string): Promise<void> {
   try {
-    await updateDoc(doc(db, 'notifications', notifId), { isRead: true });
+    await updateDoc(doc(db, "notifications", notifId), { isRead: true });
   } catch (error) {
-    console.error('Error marking notification read:', error);
+    console.error("Error marking notification read:", error);
   }
 }
 
 export async function markAllNotificationsRead(recipientId: string): Promise<void> {
   try {
     const q = query(
-      collection(db, 'notifications'),
-      where('recipientId', '==', recipientId),
-      where('isRead', '==', false)
+      collection(db, "notifications"),
+      where("recipientId", "==", recipientId),
+      where("isRead", "==", false),
     );
     const snap = await getDocs(q);
     const batch = writeBatch(db);
-    snap.docs.forEach(d => batch.update(d.ref, { isRead: true }));
+    snap.docs.forEach((d) => batch.update(d.ref, { isRead: true }));
     await batch.commit();
   } catch (error) {
-    console.error('Error marking all notifications read:', error);
+    console.error("Error marking all notifications read:", error);
   }
 }
 
 // ─── REPORTS ─────────────────────────────────────────────────────
 
-export async function createReport(data: Omit<Report, 'id' | 'createdAt' | 'status'>): Promise<string> {
+export async function createReport(data: Omit<Report, "id" | "createdAt" | "status">): Promise<string> {
   try {
-    const docRef = await addDoc(collection(db, 'reports'), {
+    const docRef = await addDoc(collection(db, "reports"), {
       ...data,
-      status: 'pending',
+      status: "pending",
       createdAt: serverTimestamp(),
     });
     return docRef.id;
   } catch (error) {
-    console.error('Error creating report:', error);
+    console.error("Error creating report:", error);
     throw error;
   }
 }
@@ -809,49 +829,49 @@ export async function createReport(data: Omit<Report, 'id' | 'createdAt' | 'stat
 
 export async function getPendingUsers(
   filters?: { department?: string; level?: string },
-  pageSize = 20
+  pageSize = 20,
 ): Promise<User[]> {
   try {
     const constraints: QueryConstraint[] = [
-      where('approvalStatus', '==', 'pending'),
-      orderBy('createdAt', 'asc'),
+      where("approvalStatus", "==", "pending"),
+      orderBy("createdAt", "asc"),
       limit(pageSize),
     ];
-    if (filters?.department) constraints.push(where('department', '==', filters.department));
-    if (filters?.level) constraints.push(where('currentLevel', '==', filters.level));
+    if (filters?.department) constraints.push(where("department", "==", filters.department));
+    if (filters?.level) constraints.push(where("currentLevel", "==", filters.level));
 
-    const q = query(collection(db, 'users'), ...constraints);
+    const q = query(collection(db, "users"), ...constraints);
     const snap = await getDocs(q);
-    return snap.docs.map(d => d.data() as User);
+    return snap.docs.map((d) => d.data() as User);
   } catch (error) {
-    console.error('Error fetching pending users:', error);
+    console.error("Error fetching pending users:", error);
     return [];
   }
 }
 
 export async function approveUser(uid: string): Promise<void> {
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      role: 'student',
-      approvalStatus: 'approved',
+    await updateDoc(doc(db, "users", uid), {
+      role: "student",
+      approvalStatus: "approved",
       isVerified: true,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    console.error('Error approving user:', error);
+    console.error("Error approving user:", error);
     throw error;
   }
 }
 
 export async function rejectUser(uid: string, reason: string): Promise<void> {
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      approvalStatus: 'rejected',
+    await updateDoc(doc(db, "users", uid), {
+      approvalStatus: "rejected",
       rejectionReason: reason,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    console.error('Error rejecting user:', error);
+    console.error("Error rejecting user:", error);
     throw error;
   }
 }
@@ -860,23 +880,20 @@ export async function rejectUser(uid: string, reason: string): Promise<void> {
 
 export async function searchIndex(
   searchQuery: string,
-  type?: 'document' | 'post' | 'user'
+  type?: "document" | "post" | "user",
 ): Promise<SearchRecord[]> {
   try {
     const tokens = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return [];
 
-    const constraints: QueryConstraint[] = [
-      where('titleTokens', 'array-contains', tokens[0]),
-      limit(20),
-    ];
-    if (type) constraints.push(where('type', '==', type));
+    const constraints: QueryConstraint[] = [where("titleTokens", "array-contains", tokens[0]), limit(20)];
+    if (type) constraints.push(where("type", "==", type));
 
-    const q = query(collection(db, 'search_index'), ...constraints);
+    const q = query(collection(db, "search_index"), ...constraints);
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as SearchRecord));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SearchRecord);
   } catch (error) {
-    console.error('Error searching:', error);
+    console.error("Error searching:", error);
     return [];
   }
 }
@@ -886,24 +903,24 @@ export async function searchIndex(
 export async function getDeptFeed(
   dept: string,
   lastDoc?: DocumentSnapshot,
-  pageSize = 20
+  pageSize = 20,
 ): Promise<{ posts: Post[]; lastDoc: DocumentSnapshot | null }> {
   try {
     const constraints: QueryConstraint[] = [
-      where('isPublished', '==', true),
-      orderBy('publishedAt', 'desc'),
+      where("isPublished", "==", true),
+      orderBy("publishedAt", "desc"),
       limit(pageSize),
     ];
     if (lastDoc) constraints.push(startAfter(lastDoc));
 
-    const q = query(collection(db, 'posts'), ...constraints);
+    const q = query(collection(db, "posts"), ...constraints);
     const snap = await getDocs(q);
     return {
-      posts: snap.docs.map(d => ({ id: d.id, ...d.data() } as Post)),
+      posts: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Post),
       lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
     };
   } catch (error) {
-    console.error('Error fetching dept feed:', error);
+    console.error("Error fetching dept feed:", error);
     return { posts: [], lastDoc: null };
   }
 }
@@ -911,13 +928,13 @@ export async function getDeptFeed(
 export async function getFollowingFeed(
   uid: string,
   lastDoc?: DocumentSnapshot,
-  pageSize = 20
+  pageSize = 20,
 ): Promise<Post[]> {
   try {
     const followsSnap = await getDocs(
-      query(collection(db, 'follows'), where('followerId', '==', uid), limit(50))
+      query(collection(db, "follows"), where("followerId", "==", uid), limit(50)),
     );
-    const followedIds = followsSnap.docs.map(d => d.data().followingId as string);
+    const followedIds = followsSnap.docs.map((d) => d.data().followingId as string);
     if (followedIds.length === 0) return [];
 
     const chunks = chunkArray(followedIds, 30);
@@ -925,19 +942,19 @@ export async function getFollowingFeed(
 
     for (const chunk of chunks) {
       const q = query(
-        collection(db, 'posts'),
-        where('authorId', 'in', chunk),
-        where('isPublished', '==', true),
-        orderBy('publishedAt', 'desc'),
-        limit(pageSize)
+        collection(db, "posts"),
+        where("authorId", "in", chunk),
+        where("isPublished", "==", true),
+        orderBy("publishedAt", "desc"),
+        limit(pageSize),
       );
       const snap = await getDocs(q);
-      results.push(...snap.docs.map(d => ({ id: d.id, ...d.data() } as Post)));
+      results.push(...snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Post));
     }
 
     return results.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0));
   } catch (error) {
-    console.error('Error fetching following feed:', error);
+    console.error("Error fetching following feed:", error);
     return [];
   }
 }
@@ -956,7 +973,7 @@ export async function resolveMentionRecipients(
   authorId: string,
   usernames: string[],
   hasAll: boolean,
-  hasClass: boolean
+  hasClass: boolean,
 ): Promise<string[]> {
   const recipients = new Set<string>();
 
@@ -971,7 +988,7 @@ export async function resolveMentionRecipients(
       if (role === "super_admin" || role === "admin") {
         // Super-admin / admin: Gets all users on the platform
         const usersSnap = await getDocs(collection(db, "users"));
-        usersSnap.docs.forEach(doc => {
+        usersSnap.docs.forEach((doc) => {
           if (doc.id !== authorId) {
             recipients.add(doc.id);
           }
@@ -982,10 +999,10 @@ export async function resolveMentionRecipients(
           const q = query(
             collection(db, "users"),
             where("department", "==", author.department),
-            where("currentLevel", "==", author.currentLevel)
+            where("currentLevel", "==", author.currentLevel),
           );
           const usersSnap = await getDocs(q);
-          usersSnap.docs.forEach(doc => {
+          usersSnap.docs.forEach((doc) => {
             if (doc.id !== authorId) {
               recipients.add(doc.id);
             }
@@ -995,7 +1012,7 @@ export async function resolveMentionRecipients(
         // Regular user: Gets all of their followers
         const q = query(collection(db, "follows"), where("followingId", "==", authorId));
         const followsSnap = await getDocs(q);
-        followsSnap.docs.forEach(doc => {
+        followsSnap.docs.forEach((doc) => {
           const followerId = doc.data().followerId;
           if (followerId && followerId !== authorId) {
             recipients.add(followerId);
@@ -1010,10 +1027,10 @@ export async function resolveMentionRecipients(
         const q = query(
           collection(db, "users"),
           where("department", "==", author.department),
-          where("currentLevel", "==", author.currentLevel)
+          where("currentLevel", "==", author.currentLevel),
         );
         const usersSnap = await getDocs(q);
-        usersSnap.docs.forEach(doc => {
+        usersSnap.docs.forEach((doc) => {
           if (doc.id !== authorId) {
             recipients.add(doc.id);
           }

@@ -1,12 +1,24 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { Sheet, Empty } from "@/components/ui/Workspace";
 import { type MemberSuggestion, suggestMembers, accountFetch } from "@/lib/api-client";
 
 import DOMPurify from "dompurify";
 import { firebaseReady } from "@/lib/firebase";
 import { use, useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowLeft, Calendar, Clock, Eye, Heart, MessageCircle, Bookmark, Share2, Flame, Lightbulb, Laugh, X } from "lucide-react";
-import { motion } from "motion/react";
+import {
+  ArrowLeft,
+  Clock,
+  Eye,
+  Heart,
+  MessageCircle,
+  Bookmark,
+  Share2,
+  Flame,
+  Lightbulb,
+  Laugh,
+} from "lucide-react";
 import { POST_CATEGORIES } from "@/constants/departments";
 import { useAuth } from "@/hooks/useAuth";
 import { getUserByUsername, type MemberProfile } from "@/lib/firestore";
@@ -28,14 +40,25 @@ const REACTION_CONFIG: {
   icon: React.ElementType;
   activeClass: string;
 }[] = [
-  { type: 'like', emoji: '👍', icon: Heart, activeClass: 'bg-brand/12 border-brand/30 text-brand-light' },
-  { type: 'love', emoji: '❤️', icon: Heart, activeClass: 'bg-red-500/10 border-red-500/25 text-red-400' },
-  { type: 'fire', emoji: '🔥', icon: Flame, activeClass: 'bg-orange-500/10 border-orange-500/25 text-orange-400' },
-  { type: 'insightful', emoji: '💡', icon: Lightbulb, activeClass: 'bg-yellow-500/10 border-yellow-500/25 text-yellow-400' },
-  { type: 'funny', emoji: '😂', icon: Laugh, activeClass: 'bg-cyan/10 border-cyan/25 text-cyan-light' },
+  { type: "like", emoji: "👍", icon: Heart, activeClass: "bg-brand/12 border-brand/30 text-brand-light" },
+  { type: "love", emoji: "❤️", icon: Heart, activeClass: "bg-red-500/10 border-red-500/25 text-red-400" },
+  {
+    type: "fire",
+    emoji: "🔥",
+    icon: Flame,
+    activeClass: "bg-orange-500/10 border-orange-500/25 text-orange-400",
+  },
+  {
+    type: "insightful",
+    emoji: "💡",
+    icon: Lightbulb,
+    activeClass: "bg-yellow-500/10 border-yellow-500/25 text-yellow-400",
+  },
+  { type: "funny", emoji: "😂", icon: Laugh, activeClass: "bg-cyan/10 border-cyan/25 text-cyan-light" },
 ];
 
 export default function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
+  const router = useRouter();
   const { slug } = use(params);
   const { user } = useAuth();
 
@@ -48,7 +71,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   const [likesCount, setLikesCount] = useState(0);
   const [commentsCount, setCommentsCount] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
-  
+
   const [comments, setComments] = useState<import("@/types").Comment[]>([]);
   const [newComment, setNewComment] = useState("");
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
@@ -61,13 +84,14 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     if (!firebaseReady) return;
     async function loadPost() {
       try {
-        const { collection, query, where, getDocs, updateDoc, increment, onSnapshot, doc, getDoc } = await import("firebase/firestore");
+        const { collection, query, where, getDocs, updateDoc, increment, onSnapshot, doc, getDoc } =
+          await import("firebase/firestore");
         const { db } = await import("@/lib/firebase");
-        
+
         let docSnap = null;
         const q = query(collection(db, "posts"), where("slug", "==", slug));
         const snap = await getDocs(q);
-        
+
         if (!snap.empty) {
           docSnap = snap.docs[0];
         } else {
@@ -76,16 +100,19 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
             if (directSnap.exists()) {
               docSnap = directSnap;
             }
-          } catch (e) {
+          } catch {
             // ignore
           }
         }
-        
+
         if (docSnap) {
           const postData = { id: docSnap.id, ...docSnap.data() } as import("@/types").Post;
-          
+
           const { isContentVisible } = await import("@/lib/privacy");
-          if ((postData.isPublished === false && postData.authorId !== user?.uid) || !isContentVisible(postData, user)) {
+          if (
+            (postData.isPublished === false && postData.authorId !== user?.uid) ||
+            !isContentVisible(postData, user)
+          ) {
             setPermissionDenied(true);
             setLoading(false);
             return;
@@ -94,7 +121,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           setPost(postData);
           setLikesCount(postData.likesCount || 0);
           setCommentsCount(postData.commentsCount || 0);
-          
+
           if (user && postData.authorUsername) {
             try {
               const authorData = await getUserByUsername(postData.authorUsername);
@@ -107,19 +134,27 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           // Increment view count
           try {
             await updateDoc(docSnap.ref, { viewCount: increment(1) });
-          } catch (e) {
+          } catch {
             // ignore if permission denied
           }
 
           // Fetch interactions if user is logged in
           if (user) {
-            const reactionQ = query(collection(db, 'reactions'), where('targetId', '==', docSnap.id), where('userId', '==', user.uid));
+            const reactionQ = query(
+              collection(db, "reactions"),
+              where("targetId", "==", docSnap.id),
+              where("userId", "==", user.uid),
+            );
             const reactionSnap = await getDocs(reactionQ);
             if (!reactionSnap.empty) {
               setActiveReaction(reactionSnap.docs[0].data().reactionType as ReactionType);
             }
 
-            const bookmarkQ = query(collection(db, 'bookmarks'), where('targetId', '==', docSnap.id), where('userId', '==', user.uid));
+            const bookmarkQ = query(
+              collection(db, "bookmarks"),
+              where("targetId", "==", docSnap.id),
+              where("userId", "==", user.uid),
+            );
             const bookmarkSnap = await getDocs(bookmarkQ);
             if (!bookmarkSnap.empty) {
               setIsBookmarked(true);
@@ -128,11 +163,13 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
           // Listen to comments
           const { orderBy } = await import("firebase/firestore");
-          const commentsQ = query(collection(db, 'posts', docSnap.id, 'comments'), orderBy('createdAt', 'desc'));
+          const commentsQ = query(
+            collection(db, "posts", docSnap.id, "comments"),
+            orderBy("createdAt", "desc"),
+          );
           unsubComments = onSnapshot(commentsQ, (csnap) => {
-            setComments(csnap.docs.map(d => ({ ...d.data(), id:d.id } as import("@/types").Comment)));
+            setComments(csnap.docs.map((d) => ({ ...d.data(), id: d.id }) as import("@/types").Comment));
           });
-
         }
       } catch (err) {
         console.error("Failed to fetch post:", err);
@@ -149,21 +186,23 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       toast.error("Please login to react");
       return;
     }
-    
-    const { doc, setDoc, deleteDoc, updateDoc, increment, serverTimestamp } = await import("firebase/firestore");
+
+    const { doc, setDoc, deleteDoc, updateDoc, increment, serverTimestamp } = await import(
+      "firebase/firestore"
+    );
     const { db } = await import("@/lib/firebase");
 
     const oldReaction = activeReaction;
     const isRemoving = oldReaction === type;
     const newReaction = isRemoving ? null : type;
-    
+
     setActiveReaction(newReaction);
-    if (isRemoving) setLikesCount(prev => Math.max(0, prev - 1));
-    else if (!oldReaction) setLikesCount(prev => prev + 1);
+    if (isRemoving) setLikesCount((prev) => Math.max(0, prev - 1));
+    else if (!oldReaction) setLikesCount((prev) => prev + 1);
 
     try {
-      const reactionRef = doc(db, 'reactions', `${user.uid}_${post.id}`);
-      const postRef = doc(db, 'posts', post.id);
+      const reactionRef = doc(db, "reactions", `${user.uid}_${post.id}`);
+      const postRef = doc(db, "posts", post.id);
 
       if (isRemoving) {
         await deleteDoc(reactionRef);
@@ -172,9 +211,9 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         await setDoc(reactionRef, {
           userId: user.uid,
           targetId: post.id,
-          targetType: 'post',
+          targetType: "post",
           reactionType: type,
-          createdAt: serverTimestamp()
+          createdAt: serverTimestamp(),
         });
         if (!oldReaction) {
           await updateDoc(postRef, { likesCount: increment(1) });
@@ -206,8 +245,8 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     } catch (err) {
       console.error("Reaction failed", err);
       setActiveReaction(oldReaction);
-      if (isRemoving) setLikesCount(prev => prev + 1);
-      else if (!oldReaction) setLikesCount(prev => Math.max(0, prev - 1));
+      if (isRemoving) setLikesCount((prev) => prev + 1);
+      else if (!oldReaction) setLikesCount((prev) => Math.max(0, prev - 1));
       toast.error("Failed to react");
     }
   };
@@ -225,15 +264,15 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     setIsBookmarked(!wasBookmarked);
 
     try {
-      const bookmarkRef = doc(db, 'bookmarks', `${user.uid}_${post.id}`);
+      const bookmarkRef = doc(db, "bookmarks", `${user.uid}_${post.id}`);
       if (wasBookmarked) {
         await deleteDoc(bookmarkRef);
       } else {
         await setDoc(bookmarkRef, {
           userId: user.uid,
           targetId: post.id,
-          targetType: 'post',
-          createdAt: serverTimestamp()
+          targetType: "post",
+          createdAt: serverTimestamp(),
         });
       }
     } catch (err) {
@@ -253,33 +292,35 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     const commentContent = newComment.trim();
     setIsSubmittingComment(true);
     try {
-      const { collection, addDoc, updateDoc, doc, increment, serverTimestamp } = await import("firebase/firestore");
+      const { collection, addDoc, updateDoc, doc, increment, serverTimestamp } = await import(
+        "firebase/firestore"
+      );
       const { db } = await import("@/lib/firebase");
 
       const docData: Record<string, unknown> = {
         authorId: user.uid,
         authorName: user.displayName,
         authorUsername: user.username,
-        authorAvatar: user.profilePicture || '',
+        authorAvatar: user.profilePicture || "",
         content: commentContent,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
       };
 
       if (replyingTo) {
         docData.parentId = replyingTo.id;
       }
 
-      await addDoc(collection(db, 'posts', post.id, 'comments'), docData);
-      await updateDoc(doc(db, 'posts', post.id), { commentsCount: increment(1) });
-      setCommentsCount(prev => prev + 1);
-      setNewComment('');
-      
+      await addDoc(collection(db, "posts", post.id, "comments"), docData);
+      await updateDoc(doc(db, "posts", post.id), { commentsCount: increment(1) });
+      setCommentsCount((prev) => prev + 1);
+      setNewComment("");
+
       const isReply = !!replyingTo;
       const finalReplyingTo = replyingTo;
       setReplyingTo(null);
 
       // Trigger comment/reply notification
-      const recipientId = isReply ? (finalReplyingTo?.authorId || post.authorId) : post.authorId;
+      const recipientId = isReply ? finalReplyingTo?.authorId || post.authorId : post.authorId;
       if (recipientId && recipientId !== user.uid) {
         accountFetch("/api/notifications/send", {
           method: "POST",
@@ -306,8 +347,10 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       const hasClass = commentContent.includes("@class\u200b") || commentContent.includes("@Class\u200b");
       const mentionRegex = /@([a-zA-Z0-9_]+)/g;
       const matches = [...commentContent.matchAll(mentionRegex)];
-      const usernames = [...new Set(matches.map(match => match[1]))];
-      const specificUsernames = usernames.filter(u => u.toLowerCase() !== "all" && u.toLowerCase() !== "class");
+      const usernames = [...new Set(matches.map((match) => match[1]))];
+      const specificUsernames = usernames.filter(
+        (u) => u.toLowerCase() !== "all" && u.toLowerCase() !== "class",
+      );
 
       if (specificUsernames.length > 0 || hasAll || hasClass) {
         const { resolveMentionRecipients } = await import("@/lib/firestore");
@@ -341,16 +384,19 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     }
   };
 
-  const handleShare = async (platform?: 'whatsapp' | 'twitter') => {
+  const handleShare = async (platform?: "whatsapp" | "twitter") => {
     const url = window.location.href;
     const title = post?.title || "AcadeSphere Blog";
-    
-    if (platform === 'whatsapp') {
-      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(title + " " + url)}`, '_blank');
+
+    if (platform === "whatsapp") {
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(title + " " + url)}`, "_blank");
       return;
     }
-    if (platform === 'twitter') {
-      window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`, '_blank');
+    if (platform === "twitter") {
+      window.open(
+        `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`,
+        "_blank",
+      );
       return;
     }
 
@@ -361,25 +407,25 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         await navigator.clipboard.writeText(url);
         toast.success("Link copied to clipboard!");
       }
-    } catch (e) {
+    } catch {
       toast.error("Failed to share link");
     }
   };
 
-  const formatTime = (timestamp: {seconds:number}) => {
-    if (!timestamp) return 'just now';
+  const formatTime = (timestamp: { seconds: number }) => {
+    if (!timestamp) return "just now";
     const seconds = timestamp?.seconds;
-    if (!seconds) return 'just now';
-    const diff = Math.floor((renderedAt / 1000) - seconds);
-    if (diff < 60) return 'just now';
+    if (!seconds) return "just now";
+    const diff = Math.floor(renderedAt / 1000 - seconds);
+    if (diff < 60) return "just now";
     if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
     return `${Math.floor(diff / 86400)}d ago`;
   };
 
   const [showMentions, setShowMentions] = useState(false);
-  const [mentionQuery, setMentionQuery] = useState("");
-  const [mentionResults, setMentionResults] = useState<(MemberSuggestion & {isSpecial?:boolean})[]>([]);
+  const [, setMentionQuery] = useState("");
+  const [mentionResults, setMentionResults] = useState<(MemberSuggestion & { isSpecial?: boolean })[]>([]);
   const [cursorPos, setCursorPos] = useState(0);
   const commentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -399,15 +445,15 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       setMentionQuery(qText);
       setShowMentions(true);
       try {
-        const fetchedUsers = (await suggestMembers(qText)).slice(0,5);
-        const matches: (MemberSuggestion & {isSpecial?:boolean})[] = [];
+        const fetchedUsers = (await suggestMembers(qText)).slice(0, 5);
+        const matches: (MemberSuggestion & { isSpecial?: boolean })[] = [];
         if ("all".startsWith(qText)) {
           matches.push({
             id: "special-all",
             username: "all",
             displayName: "📢 Mention Everyone",
             profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=all",
-            isSpecial: true
+            isSpecial: true,
           });
         }
         if ("class".startsWith(qText)) {
@@ -416,11 +462,14 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
             username: "class",
             displayName: "👥 Mention Class/Level",
             profilePicture: "https://api.dicebear.com/7.x/identicon/svg?seed=class",
-            isSpecial: true
+            isSpecial: true,
           });
         }
 
-        setMentionResults([...matches, ...fetchedUsers.filter(u => u.username !== "all" && u.username !== "class")]);
+        setMentionResults([
+          ...matches,
+          ...fetchedUsers.filter((u) => u.username !== "all" && u.username !== "class"),
+        ]);
       } catch (err) {
         console.error(err);
       }
@@ -450,30 +499,60 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
     if (!text) return null;
     const parts = text.split(/(@\w+\u200b)/g);
     return parts.map((part, i) => {
-      if (part.startsWith('@') && part.endsWith('\u200b')) {
+      if (part.startsWith("@") && part.endsWith("\u200b")) {
         const username = part.slice(1, -1);
-        if (username.toLowerCase() === 'all') {
-          return <span key={i} className="text-warning font-semibold">@all</span>;
+        if (username.toLowerCase() === "all") {
+          return (
+            <span key={i} className="text-warning font-semibold">
+              @all
+            </span>
+          );
         }
-        if (username.toLowerCase() === 'class') {
-          return <span key={i} className="text-cyan font-semibold">@class</span>;
+        if (username.toLowerCase() === "class") {
+          return (
+            <span key={i} className="text-cyan font-semibold">
+              @class
+            </span>
+          );
         }
-        return <Link onClick={(e) => e.stopPropagation()} key={i} href={`/profile/${username}`} className="text-brand-light hover:underline font-medium">{part.slice(0, -1)}</Link>;
+        return (
+          <Link
+            onClick={(e) => e.stopPropagation()}
+            key={i}
+            href={`/profile/${username}`}
+            className="text-brand-light hover:underline font-medium"
+          >
+            {part.slice(0, -1)}
+          </Link>
+        );
       }
       return <span key={i}>{part}</span>;
     });
   };
 
   if (loading) return <div className="py-20 text-center text-brand">Loading...</div>;
-  if (permissionDenied || !post) return <div className="py-20 text-center text-text-muted">Post not found or you don&apos;t have permission to view it.</div>;
+  if (permissionDenied || !post)
+    return (
+      <div className="py-8">
+        <Empty
+          icon={Bookmark}
+          title="Article unavailable"
+          hint="The author may have changed who can read this article."
+        >
+          <Link href="/blog" className="ws-btn soft">
+            Browse articles
+          </Link>
+        </Empty>
+      </div>
+    );
 
-  const catLabel = POST_CATEGORIES.find(c => c.value === post.category)?.label || post.category;
-  const catColor = CATEGORY_COLORS[post.category] || "bg-white/10 text-text-muted border-white/10";
+  const catLabel = POST_CATEGORIES.find((c) => c.value === post.category)?.label || post.category;
+  const catColor = CATEGORY_COLORS[post.category] || "bg-white/10 text-text-muted border-[var(--line)]";
 
   return (
-    <div className="-mx-4 md:-mx-6 lg:-mx-8 -mt-4 md:-mt-6 lg:-mt-8">
+    <div className="story-page">
       {/* ── Hero Section ──────────────────────────────────── */}
-      <div className="max-w-[800px] mx-auto px-5 md:px-10 pt-8 pb-0">
+      <div className="story-column pt-8 pb-0">
         {/* Back link */}
         <Link
           href="/blog"
@@ -484,7 +563,9 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
 
         {/* Category + read time */}
         <div className="flex items-center gap-2.5 mb-4">
-          <span className={`text-[11px] font-bold uppercase tracking-[0.4px] px-2.5 py-1 rounded-full border ${catColor}`}>
+          <span
+            className={`text-xs font-bold uppercase tracking-[0.4px] px-2.5 py-1 rounded-full border ${catColor}`}
+          >
             {catLabel}
           </span>
           <span className="flex items-center gap-1 text-xs text-text-muted">
@@ -498,27 +579,41 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         </h1>
 
         {/* Author row */}
-        <div className="flex items-center gap-3 py-4 border-t border-b border-white/[0.06] mb-7">
+        <div className="flex flex-wrap items-center gap-3 py-4 border-t border-b border-[var(--line)] mb-7">
           <img
-            src={post.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.authorUsername}`}
+            src={
+              post.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.authorUsername}`
+            }
             alt={post.authorName}
-            className="w-11 h-11 rounded-full border-2 border-white/10 object-cover"
+            className="w-11 h-11 rounded-full border-2 border-[var(--line)] object-cover"
           />
           <div className="flex-1">
-            <Link href={`/profile/${post.authorUsername}`} className="text-[15px] font-semibold text-text-primary hover:text-brand-light transition-colors">
+            <Link
+              href={`/profile/${post.authorUsername}`}
+              className="text-[15px] font-semibold text-text-primary hover:text-brand-light transition-colors"
+            >
               {post.authorName}
             </Link>
             <p className="text-xs text-text-muted">{post.authorDept}</p>
           </div>
-          <div className="flex items-center gap-3.5">
-            <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Eye className="w-3.5 h-3.5" /> {post.viewCount}</span>
-            <span className="flex items-center gap-1.5 text-[13px] text-text-muted"><Heart className="w-3.5 h-3.5" /> {likesCount}</span>
-            <button onClick={() => setShowComments(true)} className="flex items-center gap-1.5 text-[13px] text-text-muted hover:text-brand-light transition-colors"><MessageCircle className="w-3.5 h-3.5" /> {commentsCount}</button>
+          <div className="flex flex-wrap items-center gap-3.5">
+            <span className="flex items-center gap-1.5 text-[13px] text-text-muted">
+              <Eye className="w-3.5 h-3.5" /> {post.viewCount}
+            </span>
+            <span className="flex items-center gap-1.5 text-[13px] text-text-muted">
+              <Heart className="w-3.5 h-3.5" /> {likesCount}
+            </span>
+            <button
+              onClick={() => setShowComments(true)}
+              className="flex items-center gap-1.5 text-[13px] text-text-muted hover:text-brand-light transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" /> {commentsCount}
+            </button>
             {user?.uid === post.authorId && (
               <>
                 <Link
                   href={`/blog/write?edit=${post.id}`}
-                  className="text-brand-light hover:bg-brand/10 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wide transition-colors border border-brand/30 ml-2"
+                  className="text-brand-light hover:bg-brand/10 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wide transition-colors border border-brand/30 ml-2"
                 >
                   Edit
                 </Link>
@@ -530,13 +625,13 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
                         const { db } = await import("@/lib/firebase");
                         await deleteDoc(doc(db, "posts", post.id));
                         toast.success("Post deleted");
-                        window.location.href = "/blog";
-                      } catch (e) {
+                        router.replace("/blog");
+                      } catch {
                         toast.error("Failed to delete post");
                       }
                     }
                   }}
-                  className="text-error hover:bg-error/10 px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wide transition-colors border border-error/30 ml-2"
+                  className="text-error hover:bg-error/10 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wide transition-colors border border-error/30 ml-2"
                 >
                   Delete
                 </button>
@@ -546,42 +641,74 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
         </div>
 
         {/* Cover image */}
-        <div className="rounded-2xl overflow-hidden mb-10 w-full max-h-[460px]">
-          <img src={post.coverImage} alt={post.title} className="w-full h-full object-cover block" />
-        </div>
+        {post.coverImage && <img src={post.coverImage} alt="" className="story-cover" />}
       </div>
 
       {/* ── Article Body + Sidebar ─────────────────────────── */}
-      <div className="max-w-[1100px] mx-auto px-5 md:px-10 flex gap-10 lg:gap-16">
+      <div className="story-body">
         {/* Article Body */}
-        <article 
+        <article
           className="blog-article-body flex-1 min-w-0 pb-12"
-          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(post.content || "", {
-            ALLOWED_TAGS: ["p","h1","h2","h3","h4","li","ul","ol","pre","code","s","blockquote","strong","em","b","i","a","br","hr","u","img","span"],
-            ALLOWED_ATTR: ["src","href","alt","title","start"],
-            ALLOW_DATA_ATTR: false,
-          }) }}
+          dangerouslySetInnerHTML={{
+            __html: DOMPurify.sanitize(post.content || "", {
+              ALLOWED_TAGS: [
+                "p",
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "li",
+                "ul",
+                "ol",
+                "pre",
+                "code",
+                "s",
+                "blockquote",
+                "strong",
+                "em",
+                "b",
+                "i",
+                "a",
+                "br",
+                "hr",
+                "u",
+                "img",
+                "span",
+              ],
+              ALLOWED_ATTR: ["src", "href", "alt", "title", "start"],
+              ALLOW_DATA_ATTR: false,
+            }),
+          }}
         />
 
         {/* Sidebar — Desktop only */}
         <aside className="hidden lg:flex flex-col gap-4 w-[260px] shrink-0 sticky top-[80px] max-h-[calc(100vh-96px)] overflow-y-auto">
           {/* Author Card */}
-          <div className="bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[14px] p-[18px] text-center">
+          <div className="bg-bg-surface-1 border border-[var(--line)] rounded-[14px] p-[18px] text-center">
             <img
-              src={post.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.authorUsername}`}
+              src={
+                post.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.authorUsername}`
+              }
               alt={post.authorName}
               className="w-14 h-14 rounded-full mx-auto mb-3 border-2 border-brand/40"
             />
             <p className="text-[15px] font-bold text-text-primary mb-1">{post.authorName}</p>
             <p className="text-xs text-text-muted mb-3">{post.authorDept}</p>
-            <div className="flex justify-center gap-5 pt-3 border-t border-white/[0.06] mb-3.5">
+            <div
+              hidden={!authorProfile}
+              className="flex justify-center gap-5 pt-3 border-t border-[var(--line)] mb-3.5"
+            >
               <div className="text-center">
-                <span className="font-display text-base text-text-primary block">{authorProfile?.postsCount || authorProfile?.feedsCount || 0}</span>
-                <span className="text-[10px] text-text-disabled">Posts</span>
+                <span className="font-display text-base text-text-primary block">
+                  {authorProfile?.postsCount || authorProfile?.feedsCount || 0}
+                </span>
+                <span className="text-[11px] text-text-disabled">Posts</span>
               </div>
               <div className="text-center">
-                <span className="font-display text-base text-text-primary block">{authorProfile?.followersCount || 0}</span>
-                <span className="text-[10px] text-text-disabled">Followers</span>
+                <span className="font-display text-base text-text-primary block">
+                  {authorProfile?.followersCount || 0}
+                </span>
+                <span className="text-[11px] text-text-disabled">Followers</span>
               </div>
             </div>
             <Link
@@ -593,16 +720,26 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           </div>
 
           {/* Share */}
-          <div className="bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[14px] p-[18px]">
-            <h4 className="text-[11px] font-bold text-text-disabled uppercase tracking-[0.8px] mb-3">Share</h4>
+          <div className="bg-bg-surface-1 border border-[var(--line)] rounded-[14px] p-[18px]">
+            <h4 className="text-xs font-bold text-text-disabled uppercase tracking-[0.8px] mb-3">Share</h4>
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => handleShare('whatsapp')} className="h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(37,211,102,0.12)] hover:text-[#25D366] hover:border-[rgba(37,211,102,0.25)] transition-all">
+              <button
+                onClick={() => handleShare("whatsapp")}
+                className="h-9 rounded-lg border border-[var(--line)] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(37,211,102,0.12)] hover:text-[#25D366] hover:border-[rgba(37,211,102,0.25)] transition-all"
+              >
                 WhatsApp
               </button>
-              <button onClick={() => handleShare('twitter')} className="h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(29,155,240,0.12)] hover:text-[#1D9BF0] hover:border-[rgba(29,155,240,0.25)] transition-all">
+              <button
+                onClick={() => handleShare("twitter")}
+                className="h-9 rounded-lg border border-[var(--line)] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-[rgba(29,155,240,0.12)] hover:text-[#1D9BF0] hover:border-[rgba(29,155,240,0.25)] transition-all"
+              >
                 Twitter/X
               </button>
-              <button onClick={() => handleShare()} className="col-span-2 h-9 rounded-lg border border-white/[0.08] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-brand/[0.12] hover:text-brand-light hover:border-brand/25 transition-all">
+              <button
+                aria-label="Share article"
+                onClick={() => handleShare()}
+                className="col-span-2 h-9 rounded-lg border border-[var(--line)] bg-white/[0.04] text-xs font-semibold text-text-muted flex items-center justify-center gap-1.5 hover:bg-brand/[0.12] hover:text-brand-light hover:border-brand/25 transition-all"
+              >
                 <Share2 className="w-3 h-3" /> Copy Link
               </button>
             </div>
@@ -611,34 +748,45 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       </div>
 
       {/* ── Reaction Bar ──────────────────────────────────── */}
-      <div className="max-w-[800px] mx-auto px-5 md:px-10 pb-6">
-        <div className="bg-[rgba(22,22,42,0.6)] border border-white/[0.08] rounded-[14px] p-3 md:p-3.5 flex items-center gap-1.5 flex-wrap">
+      <div className="story-column pb-6">
+        <div className="bg-bg-surface-1 border border-[var(--line)] rounded-[14px] p-3 md:p-3.5 flex items-center gap-1.5 flex-wrap">
           {REACTION_CONFIG.map(({ type, emoji, activeClass }) => (
             <button
               key={type}
+              aria-label={type}
+              aria-pressed={activeReaction === type}
               onClick={() => handleReaction(type)}
               className={`flex items-center gap-[4px] sm:gap-[7px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-full border text-xs sm:text-[13px] font-medium transition-all select-none
-                ${activeReaction === type 
-                  ? activeClass 
-                  : 'bg-white/[0.04] border-white/[0.08] text-text-muted hover:bg-white/[0.08] hover:border-white/[0.14]'
+                ${
+                  activeReaction === type
+                    ? activeClass
+                    : "bg-white/[0.04] border-[var(--line)] text-text-muted hover:bg-white/[0.08] hover:border-[var(--line)]"
                 }
               `}
             >
               <span className="text-base sm:text-[17px]">{emoji}</span>
-              <span className="font-semibold min-w-[14px] sm:min-w-[18px]">{type === 'like' ? likesCount : ''}</span>
+              <span className="font-semibold min-w-[14px] sm:min-w-[18px]">
+                {type === "like" ? likesCount : ""}
+              </span>
             </button>
           ))}
           <div className="hidden sm:block w-px h-6 bg-white/[0.08] mx-0.5" />
           <div className="ml-auto flex gap-2 shrink-0">
-            <button 
+            <button
+              aria-label="Bookmark article"
+              aria-pressed={isBookmarked}
               onClick={handleBookmark}
               className={`w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-[9px] border flex items-center justify-center transition-all
-                ${isBookmarked ? 'bg-gold/10 border-gold/20 text-gold' : 'bg-white/[0.04] border-white/[0.08] text-text-muted hover:bg-white/[0.08] hover:text-text-primary'}
+                ${isBookmarked ? "bg-gold/10 border-gold/20 text-gold" : "bg-white/[0.04] border-[var(--line)] text-text-muted hover:bg-white/[0.08] hover:text-text-primary"}
               `}
             >
-              <Bookmark className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill={isBookmarked ? 'currentColor' : 'none'} />
+              <Bookmark className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill={isBookmarked ? "currentColor" : "none"} />
             </button>
-            <button onClick={() => handleShare()} className="w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-[9px] bg-white/[0.04] border border-white/[0.08] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all">
+            <button
+              aria-label="Share article"
+              onClick={() => handleShare()}
+              className="w-[34px] h-[34px] sm:w-[38px] sm:h-[38px] rounded-[9px] bg-white/[0.04] border border-[var(--line)] text-text-muted flex items-center justify-center hover:bg-white/[0.08] hover:text-text-primary transition-all"
+            >
               <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
@@ -646,119 +794,143 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       </div>
 
       {/* ── Comment Section Trigger Preview ───────────────── */}
-      <div className="max-w-[800px] mx-auto px-5 md:px-10 pb-16">
-        <div className="bg-[rgba(22,22,42,0.5)] border border-white/[0.08] rounded-2xl p-5 flex flex-col items-center justify-between gap-4 sm:flex-row">
+      <div className="story-column pb-16">
+        <div className="bg-bg-surface-1 border border-[var(--line)] rounded-2xl p-5 flex flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-brand/10 border border-brand/20 flex items-center justify-center text-brand-light">
               <MessageCircle className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-[15px] font-bold text-text-primary">Discussion & Feedback</h3>
-              <p className="text-xs text-text-muted">{commentsCount || comments.length} student comments and replies</p>
+              <h3 className="text-[15px] font-bold text-text-primary">Discussion</h3>
+              <p className="text-xs text-text-muted">
+                {commentsCount || comments.length}{" "}
+                {(commentsCount || comments.length) === 1 ? "response" : "responses"}
+              </p>
             </div>
           </div>
-          <button 
+          <button
             onClick={() => setShowComments(true)}
-            className="w-full sm:w-auto h-10 px-5 bg-brand hover:bg-brand-light text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 transition-all shadow-[0_4px_16px_rgba(91,82,242,0.2)]"
+            className="w-full sm:w-auto h-10 px-5 bg-brand hover:bg-[#473fd6] text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 transition-all shadow-[0_4px_16px_rgba(91,82,242,0.2)]"
           >
-            Open Comments Modal
+            Join discussion
           </button>
         </div>
       </div>
 
       {/* ── Comments Modal Section (Identical to Feed Modal) ── */}
       {showComments && (
-        <div className="fixed inset-0 z-[200] flex justify-end bg-black/60" style={{ backdropFilter: "blur(4px)" }} onClick={() => setShowComments(false)}>
-          <motion.div
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="bg-bg-surface-2 w-full sm:w-[480px] h-screen flex flex-col shadow-2xl border-l border-white/10 relative"
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-text-primary text-[16px]">Comments</h3>
-                <span className="text-xs font-semibold text-text-muted bg-white/[0.06] rounded-full px-2 py-[2px]">{commentsCount || comments.length}</span>
-              </div>
-              <button onClick={() => setShowComments(false)} className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors">
-                <X className="w-5 h-5 text-text-primary" />
-              </button>
-            </div>
-            
+        <Sheet label="Comments" close={() => setShowComments(false)}>
+          <div className="discussion">
             {/* Comments List */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar pb-[calc(100px+env(safe-area-inset-bottom))]">
-              {comments.filter(c => !c.parentId).map(comment => (
-                <div key={comment.id} className="flex gap-3">
-                  <Link href={`/profile/${comment.authorUsername}`} className="w-8 h-8 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 border border-white/10">
-                    {comment.authorAvatar ? (
-                      <img src={comment.authorAvatar} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-text-muted">
-                        {comment.authorName?.[0]?.toUpperCase()}
-                      </div>
-                    )}
-                  </Link>
-                  <div className="flex-1">
-                    <div className="bg-white/[0.04] border border-white/[0.06] rounded-tr-[14px] rounded-b-[14px] p-3">
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <Link href={`/profile/${comment.authorUsername}`} className="text-[13px] font-bold text-text-primary hover:text-brand-light transition-colors">
-                          {comment.authorName}
-                        </Link>
-                        <span className="text-[11px] text-text-disabled font-medium">{formatTime(comment.createdAt)}</span>
-                      </div>
-                      <p className="text-[14px] text-text-secondary leading-[1.5] whitespace-pre-wrap">{renderContentWithMentions(comment.content)}</p>
-                    </div>
-                    <div className="mt-1.5 ml-2">
-                      <button 
-                        onClick={() => setReplyingTo({ id: comment.id, name: comment.authorUsername, authorId: comment.authorId })}
-                        className="text-[12px] font-bold text-text-muted hover:text-text-primary transition-colors"
-                      >
-                        Reply
-                      </button>
-                    </div>
-                    
-                    {/* Nested Replies */}
-                    {comments.filter(c => c.parentId === comment.id).reverse().map(reply => (
-                      <div key={reply.id} className="flex gap-2.5 mt-3">
-                        <Link href={`/profile/${reply.authorUsername}`} className="w-6 h-6 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5 border border-white/10">
-                          {reply.authorAvatar ? (
-                            <img src={reply.authorAvatar} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-text-muted">
-                              {reply.authorName?.[0]?.toUpperCase()}
-                            </div>
-                          )}
-                        </Link>
-                        <div className="flex-1">
-                          <div className="bg-white/[0.03] border border-white/[0.05] rounded-tr-[12px] rounded-b-[12px] p-2.5">
-                            <div className="flex items-center gap-1.5 mb-1">
-                              <Link href={`/profile/${reply.authorUsername}`} className="text-[12px] font-bold text-text-primary hover:text-brand-light transition-colors">
-                                {reply.authorName}
-                              </Link>
-                              <span className="text-[10px] text-text-disabled font-medium">{formatTime(reply.createdAt)}</span>
-                            </div>
-                            <p className="text-[13px] text-text-secondary leading-[1.5] whitespace-pre-wrap">{renderContentWithMentions(reply.content)}</p>
-                          </div>
-                          <div className="mt-1.5 ml-2">
-                            <button 
-                              onClick={() => setReplyingTo({ id: comment.id, name: reply.authorUsername, authorId: reply.authorId })}
-                              className="text-[11px] font-bold text-text-muted hover:text-text-primary transition-colors"
-                            >
-                              Reply
-                            </button>
-                          </div>
+              {comments
+                .filter((c) => !c.parentId)
+                .map((comment) => (
+                  <div key={comment.id} className="flex gap-3">
+                    <Link
+                      href={`/profile/${comment.authorUsername}`}
+                      className="w-8 h-8 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 border border-[var(--line)]"
+                    >
+                      {comment.authorAvatar ? (
+                        <img src={comment.authorAvatar} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[11px] font-bold text-text-muted">
+                          {comment.authorName?.[0]?.toUpperCase()}
                         </div>
+                      )}
+                    </Link>
+                    <div className="flex-1">
+                      <div className="bg-white/[0.04] border border-[var(--line)] rounded-tr-[14px] rounded-b-[14px] p-3">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <Link
+                            href={`/profile/${comment.authorUsername}`}
+                            className="text-[13px] font-bold text-text-primary hover:text-brand-light transition-colors"
+                          >
+                            {comment.authorName}
+                          </Link>
+                          <span className="text-xs text-text-disabled font-medium">
+                            {formatTime(comment.createdAt)}
+                          </span>
+                        </div>
+                        <p className="text-[14px] text-text-secondary leading-[1.5] whitespace-pre-wrap">
+                          {renderContentWithMentions(comment.content)}
+                        </p>
                       </div>
-                    ))}
+                      <div className="mt-1.5 ml-2">
+                        <button
+                          onClick={() =>
+                            setReplyingTo({
+                              id: comment.id,
+                              name: comment.authorUsername,
+                              authorId: comment.authorId,
+                            })
+                          }
+                          className="text-[12px] font-bold text-text-muted hover:text-text-primary transition-colors"
+                        >
+                          Reply
+                        </button>
+                      </div>
+
+                      {/* Nested Replies */}
+                      {comments
+                        .filter((c) => c.parentId === comment.id)
+                        .reverse()
+                        .map((reply) => (
+                          <div key={reply.id} className="flex gap-2.5 mt-3">
+                            <Link
+                              href={`/profile/${reply.authorUsername}`}
+                              className="w-6 h-6 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 mt-0.5 border border-[var(--line)]"
+                            >
+                              {reply.authorAvatar ? (
+                                <img src={reply.authorAvatar} alt="" className="w-full h-full object-cover" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-text-muted">
+                                  {reply.authorName?.[0]?.toUpperCase()}
+                                </div>
+                              )}
+                            </Link>
+                            <div className="flex-1">
+                              <div className="bg-white/[0.03] border border-[var(--line)] rounded-tr-[12px] rounded-b-[12px] p-2.5">
+                                <div className="flex items-center gap-1.5 mb-1">
+                                  <Link
+                                    href={`/profile/${reply.authorUsername}`}
+                                    className="text-[12px] font-bold text-text-primary hover:text-brand-light transition-colors"
+                                  >
+                                    {reply.authorName}
+                                  </Link>
+                                  <span className="text-[11px] text-text-disabled font-medium">
+                                    {formatTime(reply.createdAt)}
+                                  </span>
+                                </div>
+                                <p className="text-[13px] text-text-secondary leading-[1.5] whitespace-pre-wrap">
+                                  {renderContentWithMentions(reply.content)}
+                                </p>
+                              </div>
+                              <div className="mt-1.5 ml-2">
+                                <button
+                                  onClick={() =>
+                                    setReplyingTo({
+                                      id: comment.id,
+                                      name: reply.authorUsername,
+                                      authorId: reply.authorId,
+                                    })
+                                  }
+                                  className="text-xs font-bold text-text-muted hover:text-text-primary transition-colors"
+                                >
+                                  Reply
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
               {comments.length === 0 && (
                 <div className="flex flex-col items-center justify-center h-full text-center py-10">
-                  <div className="w-12 h-12 rounded-full bg-white/[0.02] flex items-center justify-center text-xl mb-3 border border-white/[0.05]">💬</div>
+                  <div className="w-12 h-12 rounded-full bg-white/[0.02] flex items-center justify-center text-xl mb-3 border border-[var(--line)]">
+                    💬
+                  </div>
                   <p className="text-text-primary font-semibold text-[15px] mb-1">No comments yet</p>
                   <p className="text-text-disabled text-[13px]">Start the conversation!</p>
                 </div>
@@ -766,37 +938,60 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
             </div>
 
             {/* Comment Form */}
-            <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/10 bg-bg-surface-2 shrink-0 pb-[calc(16px+env(safe-area-inset-bottom))]">
-              <form onSubmit={(e) => { e.preventDefault(); handleCommentSubmit(); }} className="flex flex-col gap-2">
+            <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-[var(--line)] bg-bg-surface-2 shrink-0 pb-[calc(16px+env(safe-area-inset-bottom))]">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleCommentSubmit();
+                }}
+                className="flex flex-col gap-2"
+              >
                 {replyingTo && (
                   <div className="flex items-center justify-between bg-brand/10 border border-brand/20 px-3 py-1.5 rounded-lg text-[12px] text-brand-light font-medium w-full max-w-full animate-in fade-in zoom-in duration-200">
-                    <span>Replying to <strong className="font-bold">@{replyingTo.name}</strong></span>
-                    <button type="button" onClick={() => setReplyingTo(null)} className="hover:text-white transition-colors">&times;</button>
+                    <span>
+                      Replying to <strong className="font-bold">@{replyingTo.name}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setReplyingTo(null)}
+                      className="hover:text-white transition-colors"
+                    >
+                      &times;
+                    </button>
                   </div>
                 )}
                 <div className="flex gap-3">
-                  <div className="w-9 h-9 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 border border-white/10">
+                  <div className="w-9 h-9 rounded-full bg-bg-surface-3 overflow-hidden shrink-0 border border-[var(--line)]">
                     {user?.profilePicture ? (
-                       <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
+                      <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-[13px] font-bold text-text-muted">
-                        {user?.displayName?.[0]?.toUpperCase() || '?'}
+                        {user?.displayName?.[0]?.toUpperCase() || "?"}
                       </div>
                     )}
                   </div>
-                  <div className="flex-1 flex items-end gap-2 bg-white/[0.03] border border-white/[0.08] rounded-[14px] p-2 focus-within:border-brand/50 focus-within:bg-brand/[0.02] transition-colors relative">
+                  <div className="flex-1 flex items-end gap-2 bg-white/[0.03] border border-[var(--line)] rounded-[14px] p-2 focus-within:border-brand/50 focus-within:bg-brand/[0.02] transition-colors relative">
                     {showMentions && mentionResults.length > 0 && (
                       <div className="absolute bottom-full left-0 mb-2 z-[250] w-[240px] bg-bg-surface-3 border border-white/[0.1] rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.8)] overflow-hidden max-h-[160px] overflow-y-auto">
-                        {mentionResults.map(u => (
-                          <div 
+                        {mentionResults.map((u) => (
+                          <div
                             key={u.id}
                             onClick={() => handleMentionSelect(u.username)}
-                            className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-white/[0.04] transition-colors border-b border-white/[0.04] last:border-0"
+                            className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-white/[0.04] transition-colors border-b border-[var(--line)] last:border-0"
                           >
-                            <img src={u.profilePicture || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
+                            <img
+                              src={
+                                u.profilePicture ||
+                                `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`
+                              }
+                              alt=""
+                              className="w-7 h-7 rounded-full object-cover shrink-0"
+                            />
                             <div className="min-w-0">
-                              <p className="text-[12px] font-bold text-text-primary truncate">{u.displayName}</p>
-                              <p className="text-[10px] text-text-muted truncate">@{u.username}</p>
+                              <p className="text-[12px] font-bold text-text-primary truncate">
+                                {u.displayName}
+                              </p>
+                              <p className="text-[11px] text-text-muted truncate">@{u.username}</p>
                             </div>
                           </div>
                         ))}
@@ -806,20 +1001,21 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
                       ref={commentTextareaRef}
                       value={newComment}
                       onChange={handleTextareaChange}
+                      aria-label="Comment"
                       placeholder={replyingTo ? "Write a reply..." : "Write a comment... (use @ to mention)"}
                       className="w-full bg-transparent text-[14px] text-text-primary placeholder:text-text-disabled resize-none max-h-32 min-h-[22px] outline-none pt-0.5"
                       rows={1}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
+                        if (e.key === "Enter" && !e.shiftKey) {
                           e.preventDefault();
                           handleCommentSubmit();
                         }
                       }}
                     />
-                    <button 
-                      type="submit" 
+                    <button
+                      type="submit"
                       disabled={!newComment.trim() || isSubmittingComment}
-                      className="text-white bg-brand hover:bg-brand-light font-bold text-[13px] px-3.5 py-1.5 rounded-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                      className="text-white bg-brand hover:bg-[#473fd6] font-bold text-[13px] px-3.5 py-1.5 rounded-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                     >
                       Post
                     </button>
@@ -827,8 +1023,8 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
                 </div>
               </form>
             </div>
-          </motion.div>
-        </div>
+          </div>
+        </Sheet>
       )}
     </div>
   );

@@ -514,19 +514,3 @@ body {
 [data-theme="light"] [style*="background: rgba(8,8,16"] {
   color-scheme: light;
 }
-
-/* ─── GPU & Scrolling Performance Glitch Fix ─────────────────── */
-/* Forces mobile GPUs (Chrome Android, Safari iOS) to allocate dedicated textures, 
-   preventing visual pixelation/static-noise rendering bugs during scrolling. */
-article,
-.card,
-.bg-bg-surface-1,
-.bg-bg-surface-2,
-.bg-bg-surface-3,
-[class*="rounded-2xl"],
-[class*="rounded-xl"] {
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-}

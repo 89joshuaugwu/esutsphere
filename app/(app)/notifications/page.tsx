@@ -1,26 +1,40 @@
 "use client";
+import { SectionHead, Empty } from "@/components/ui/Workspace";
 import { useState, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotifications, getNotificationMeta, getNotificationLink } from "@/hooks/useNotifications";
 import type { AppNotification } from "@/hooks/useNotifications";
 import { useRouter } from "next/navigation";
-import { CheckCheck, Bell as BellIcon, Loader2, Trash2, Filter } from "lucide-react";
+import {
+  CheckCheck,
+  Bell as BellIcon,
+  Loader2,
+  Trash2,
+  MessagesSquare,
+  Trophy,
+  Megaphone,
+  ShieldCheck,
+  BookOpen,
+  MailOpen,
+} from "lucide-react";
 
-type NotifCategory = "all" | "social" | "security" | "milestones" | "system";
+const categories = [
+  { id: "all", label: "All", icon: BellIcon },
+  { id: "unread", label: "Unread", icon: MailOpen },
+  { id: "social", label: "Social", icon: MessagesSquare },
+  { id: "subscriptions", label: "Subscriptions", icon: BookOpen },
+  { id: "security", label: "Security", icon: ShieldCheck },
+  { id: "milestones", label: "Milestones", icon: Trophy },
+  { id: "system", label: "System", icon: Megaphone },
+] as const;
+type NotifCategory = (typeof categories)[number]["id"];
 
 export default function NotificationsPage() {
   const { user } = useAuth();
-  const { notifications, groupedByDate, unreadCount, loading, markAsRead, markAllRead, deleteNotification } = useNotifications(user?.uid);
+  const { notifications, groupedByDate, unreadCount, loading, markAsRead, markAllRead, deleteNotification } =
+    useNotifications(user?.uid);
   const [category, setCategory] = useState<NotifCategory>("all");
   const router = useRouter();
-
-  const categories: { id: NotifCategory; label: string; emoji: string }[] = [
-    { id: "all", label: "All", emoji: "📬" },
-    { id: "social", label: "Social", emoji: "👥" },
-    { id: "security", label: "Security", emoji: "🔒" },
-    { id: "milestones", label: "Milestones", emoji: "🏆" },
-    { id: "system", label: "System", emoji: "📢" },
-  ];
 
   const filteredGroups = useMemo(() => {
     if (category === "all") return groupedByDate;
@@ -28,6 +42,7 @@ export default function NotificationsPage() {
       .map((g) => ({
         ...g,
         notifications: g.notifications.filter((n) => {
+          if (category === "unread") return !n.isRead;
           const meta = getNotificationMeta(n.type);
           return meta.category.toLowerCase() === category;
         }),
@@ -53,151 +68,90 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="min-w-0 max-w-[680px] mx-auto px-3 sm:px-0 py-5">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: "rgba(91,82,242,0.12)", border: "1px solid rgba(91,82,242,0.2)" }}
-          >
-            <BellIcon className="w-5 h-5 text-brand-light" />
-          </div>
-          <div>
-            <h1 className="text-[20px] font-bold text-text-primary">Notifications</h1>
-            {unreadCount > 0 && (
-              <p className="text-[12px] text-brand-light font-medium">{unreadCount} unread</p>
-            )}
-          </div>
-        </div>
-        {unreadCount > 0 && (
-          <button
-            onClick={markAllRead}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px] font-semibold text-brand-light hover:bg-brand/10 transition-all"
-          >
-            <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+    <div className="alerts-page">
+      <SectionHead
+        title="Notifications"
+        description={
+          unreadCount
+            ? `${unreadCount} unread ${unreadCount === 1 ? "update" : "updates"}`
+            : "You’re up to date."
+        }
+      >
+        {!!unreadCount && (
+          <button className="ws-btn soft" onClick={markAllRead}>
+            <CheckCheck size={17} />
+            Mark all as read
           </button>
         )}
-      </div>
-
-      {/* Category Filters */}
-      <div className="flex gap-2 mb-5 overflow-x-auto no-scrollbar pb-1">
-        {categories.map((cat) => (
-          <button
-            key={cat.id}
-            onClick={() => setCategory(cat.id)}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12px] font-semibold whitespace-nowrap transition-all shrink-0 ${
-              category === cat.id
-                ? "bg-brand/[0.18] text-brand-light border border-brand/30"
-                : "bg-white/[0.04] text-text-muted border border-white/[0.06] hover:bg-white/[0.08]"
-            }`}
-          >
-            <span className="text-[13px]">{cat.emoji}</span>
-            {cat.label}
+      </SectionHead>
+      <div className="ws-tabs">
+        {categories.map((c) => (
+          <button aria-pressed={category === c.id} key={c.id} onClick={() => setCategory(c.id)}>
+            {c.label}
           </button>
         ))}
       </div>
-
-      {/* Loading */}
-      {loading && (
-        <div className="flex flex-col items-center justify-center py-20 gap-3">
-          <Loader2 className="w-6 h-6 text-brand-light animate-spin" />
-          <p className="text-[13px] text-text-muted">Loading notifications...</p>
-        </div>
-      )}
-
-      {/* Empty State */}
-      {!loading && notifications.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 gap-3">
-          <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl"
-            style={{ background: "rgba(91,82,242,0.08)", border: "1px solid rgba(91,82,242,0.15)" }}
-          >
-            🔔
-          </div>
-          <h3 className="text-[16px] font-bold text-text-primary">No notifications yet</h3>
-          <p className="text-[13px] text-text-muted text-center max-w-[260px]">
-            When someone follows you, reacts to your content, or you hit a milestone, you&apos;ll see it here.
-          </p>
-        </div>
-      )}
-
-      {/* Filtered Empty */}
-      {!loading && notifications.length > 0 && filteredGroups.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 gap-2">
-          <Filter className="w-5 h-5 text-text-disabled" />
-          <p className="text-[13px] text-text-muted">No {category} notifications</p>
-        </div>
-      )}
-
-      {/* Notification Groups */}
-      {!loading &&
+      {loading ? (
+        <p role="status" className="p-10 text-center">
+          <Loader2 className="inline animate-spin" /> Loading updates…
+        </p>
+      ) : !filteredGroups.length ? (
+        <Empty
+          icon={BellIcon}
+          title={notifications.length ? "No matching updates" : "No notifications yet"}
+          hint="Replies, mentions and account updates will appear here."
+        >
+          {category !== "all" && (
+            <button className="ws-btn soft" onClick={() => setCategory("all")}>
+              All notifications
+            </button>
+          )}
+        </Empty>
+      ) : (
         filteredGroups.map((group) => (
-          <div key={group.label} className="mb-5">
-            <h3 className="text-[11px] font-bold text-text-disabled uppercase tracking-[0.8px] px-1 mb-2">
-              {group.label}
-            </h3>
-            <div
-              className="rounded-2xl overflow-hidden"
-              style={{ background: "rgba(18,18,32,0.7)", border: "1px solid rgba(255,255,255,0.07)" }}
-            >
-              {group.notifications.map((notif, i) => {
-                const meta = getNotificationMeta(notif.type);
+          <section key={group.label}>
+            <h2>{group.label}</h2>
+            <div className="ws-box">
+              {group.notifications.map((n) => {
+                const kind = getNotificationMeta(n.type).category.toLowerCase();
+                const Icon = categories.find((c) => c.id === kind)?.icon || BellIcon;
                 return (
-                  <div
-                    key={notif.id}
-                    onClick={() => handleNotifClick(notif)}
-                    className={`flex items-start gap-3 px-4 py-3.5 cursor-pointer transition-all hover:bg-white/[0.03] group ${
-                      i < group.notifications.length - 1 ? "border-b border-white/[0.05]" : ""
-                    } ${!notif.isRead ? "bg-brand/[0.04]" : ""}`}
-                  >
-                    {/* Icon */}
-                    <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-[16px] shrink-0 mt-0.5"
-                      style={{ background: meta.bgColor, border: `1px solid ${meta.color}25` }}
-                    >
-                      {notif.senderAvatar ? (
-                        <img src={notif.senderAvatar} alt="" className="w-full h-full rounded-lg object-cover" />
-                      ) : (
-                        meta.emoji
-                      )}
-                    </div>
-
-                    {/* Content */}
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-[13px] leading-[19px] ${!notif.isRead ? "text-text-primary font-medium" : "text-text-secondary"}`}>
-                        {notif.senderName && (
-                          <span className="font-semibold text-text-primary">{notif.senderName} </span>
-                        )}
-                        {notif.message.replace(notif.senderName || "", "").trim()}
-                      </p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-[11px] text-text-disabled">
-                          {notif.createdAt ? formatTime(notif.createdAt) : ""}
-                        </span>
-                        {!notif.isRead && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-brand-light shrink-0" />
-                        )}
+                  <div className="alert-row" key={n.id} data-read={n.isRead}>
+                    <button className="ws-row" onClick={() => handleNotifClick(n)}>
+                      <span>
+                        <Icon size={20} />
+                      </span>
+                      <div>
+                        {n.message || n.type.replaceAll("_", " ")}
+                        <small>
+                          {n.createdAt ? formatTime(n.createdAt) : "Just now"}
+                          {!n.isRead && " · Unread"}
+                        </small>
                       </div>
-                    </div>
-
-                    {/* Actions */}
+                    </button>
+                    {!n.isRead && (
+                      <button
+                        aria-label="Mark as read"
+                        className="ws-circle"
+                        onClick={() => markAsRead(n.id)}
+                      >
+                        <CheckCheck size={18} />
+                      </button>
+                    )}
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteNotification(notif.id);
-                      }}
-                      className="w-7 h-7 rounded-md flex items-center justify-center text-text-disabled hover:text-error hover:bg-error/10 transition-all opacity-0 group-hover:opacity-100 shrink-0"
-                      title="Delete"
+                      className="ws-circle"
+                      aria-label="Delete notification"
+                      onClick={() => deleteNotification(n.id)}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 size={17} />
                     </button>
                   </div>
                 );
               })}
             </div>
-          </div>
-        ))}
+          </section>
+        ))
+      )}
     </div>
   );
 }
